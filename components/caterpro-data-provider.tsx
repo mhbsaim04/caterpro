@@ -8,7 +8,6 @@ import {
   type BookingStatus,
   type CateringPackage,
   type MenuItem,
-  type PackageCategory,
   type PartnerBusiness,
   type PlatformUserRecord,
   type ServiceCategory,
@@ -31,7 +30,7 @@ interface CreateBookingInput {
 
 interface CreatePackageInput {
   title: string
-  category: PackageCategory
+  category: string
   catererName: string
   catererEmail: string
   catererCity: string
@@ -81,7 +80,7 @@ interface CaterProDataContextValue {
   toggleUserStatus: (userId: string) => Promise<void>
   changeUserRole: (userId: string, role: UserRole) => Promise<void>
   addCategory: (
-    name: PackageCategory,
+    name: string,
     description: string,
     image?: string
   ) => Promise<void>
@@ -347,7 +346,7 @@ export function CaterProDataProvider({
   )
 
   const addCategory = React.useCallback(
-    async (name: PackageCategory, description: string, image?: string) => {
+    async (name: string, description: string, image?: string) => {
       const body = await apiRequest<{ category: ServiceCategory }>(
         "/api/categories",
         {

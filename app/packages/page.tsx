@@ -18,14 +18,6 @@ import { PackageCard } from "@/components/package-card"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
-const FALLBACK_CATEGORY_OPTIONS = [
-  "All",
-  "Weddings & Galas",
-  "Corporate Events",
-  "Family Gatherings",
-  "Cocktail & Social",
-] as const
-
 const PAGE_SIZE = 6
 
 function PackagesCatalogContent() {
@@ -33,24 +25,16 @@ function PackagesCatalogContent() {
   const { packages, categories, isLoading } = useCaterProData()
 
   const categoryOptions = React.useMemo<string[]>(
-    () =>
-      categories.length > 0
-        ? [
-            "All",
-            ...categories.filter((category) => category.active).map((category) => category.name),
-          ]
-        : [...FALLBACK_CATEGORY_OPTIONS],
+    () => [
+      "All",
+      ...categories.filter((category) => category.active).map((category) => category.name),
+    ],
     [categories]
   )
 
   const initialCategory = searchParams.get("category") || "All"
-  const [selectedCategory, setSelectedCategory] = React.useState<string>(
-    FALLBACK_CATEGORY_OPTIONS.includes(
-      initialCategory as (typeof FALLBACK_CATEGORY_OPTIONS)[number]
-    )
-      ? initialCategory
-      : "All"
-  )
+  const [selectedCategory, setSelectedCategory] =
+    React.useState<string>(initialCategory)
   const [searchQuery, setSearchQuery] = React.useState("")
   const [guestFilter, setGuestFilter] = React.useState<string>("all")
   const [sortBy, setSortBy] = React.useState<string>("featured")
