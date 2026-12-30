@@ -159,7 +159,7 @@ function FeaturedPackagesSkeleton() {
           key={index}
           className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
         >
-          <div className="aspect-[4/3] w-full animate-pulse bg-muted" />
+          <div className="aspect-4/3 w-full animate-pulse bg-muted" />
           <div className="space-y-3 p-5">
             <div className="h-3 w-1/3 animate-pulse rounded-md bg-muted" />
             <div className="h-5 w-3/4 animate-pulse rounded-md bg-muted" />
@@ -318,7 +318,7 @@ export default function HomePage() {
 
                 <div className="col-span-12 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-                    <div className="relative aspect-[4/3] w-full">
+                    <div className="relative aspect-4/3 w-full">
                       <Image
                         src="/images/hero-plated.jpg"
                         alt="Chef plating gourmet catering courses with fresh microgreens"
