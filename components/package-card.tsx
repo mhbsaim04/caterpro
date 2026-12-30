@@ -13,7 +13,7 @@ interface PackageCardProps {
 export function PackageCard({ pkg }: PackageCardProps) {
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-all duration-150 hover:border-primary/40 hover:shadow-md">
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted">
+      <div className="relative aspect-4/3 w-full overflow-hidden bg-muted">
         <Image
           src={pkg.image}
           alt={pkg.title}

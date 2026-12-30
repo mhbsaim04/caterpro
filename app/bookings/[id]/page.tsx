@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ChefHat,
   CreditCard,
+  Download,
   Lock,
   MapPin,
   ShieldCheck,
@@ -23,6 +24,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog"
 import { RoleGuard } from "@/components/role-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { type BookingStatus, formatBDT } from "@/lib/caterpro-data"
+import { downloadQuotationPdf } from "@/lib/quotation-pdf"
 import { cn } from "@/lib/utils"
 
 const TIMELINE_STEPS: BookingStatus[] = [
@@ -211,6 +213,18 @@ function BookingDetailsContent() {
 
           {/* Role Actions */}
           <div className="flex flex-wrap items-center gap-2.5">
+            {["Confirmed", "Preparing", "In Progress", "Completed", "Paid"].includes(
+              booking.status
+            ) && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => downloadQuotationPdf(booking, bookedPackage)}
+              >
+                <Download className="size-4" />
+                Download Quotation (PDF)
+              </Button>
+            )}
             {isAssignedManager && booking.status === "Pending" && (
               <>
                 <Button

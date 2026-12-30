@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
   CalendarCheck2,
+  CalendarDays,
   CheckCircle2,
   ChefHat,
   ClipboardList,
@@ -24,6 +25,7 @@ import { useAuth } from "@/components/auth-provider"
 import { useCaterProData } from "@/components/caterpro-data-provider"
 import { BarChartCard, BreakdownChartCard } from "@/components/charts"
 import { ConfirmDialog } from "@/components/confirm-dialog"
+import { EventCalendar } from "@/components/event-calendar"
 import {
   type DashboardNavItem,
   DashboardShell,
@@ -502,6 +504,13 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
       icon: CalendarCheck2,
       badge: eventBookings.length,
       href: "/dashboard/manager/events",
+    },
+    {
+      id: "calendar",
+      label: "Event Calendar",
+      icon: CalendarDays,
+      badge: eventBookings.length,
+      href: "/dashboard/manager/calendar",
     },
     {
       id: "payments",
@@ -1321,6 +1330,10 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
             )}
           </div>
         </div>
+      )}
+
+      {activeTab === "calendar" && (
+        <EventCalendar bookings={eventBookings} />
       )}
 
       {activeTab === "payments" && (
