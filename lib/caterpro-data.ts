@@ -87,12 +87,42 @@ export interface BookingRecord {
   paymentMethod?: string
   paymentReference?: string
   paidAt?: string
+  transactionId?: string
+  tranId?: string
   createdAt: string
   review?: {
     rating: number
     comment: string
     submittedAt: string
   }
+}
+
+export type PaymentTransactionStatus =
+  | "Pending"
+  | "Paid"
+  | "Failed"
+  | "Refunded"
+  | "Cancelled"
+
+export interface PaymentTransaction {
+  id: string
+  tranId: string
+  bookingId: string
+  customerName: string
+  customerEmail: string
+  catererName: string
+  catererEmail: string
+  packageTitle?: string
+  amount: number
+  currency: string
+  status: PaymentTransactionStatus
+  paymentMethod?: string
+  paymentReference?: string
+  paidAt?: string
+  refundRefId?: string
+  failureReason?: string
+  createdAt: string
+  updatedAt?: string
 }
 
 export interface Testimonial {

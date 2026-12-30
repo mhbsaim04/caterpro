@@ -39,7 +39,7 @@ import { cn } from "@/lib/utils"
 function CustomerDashboardContent({ initialTab = "overview" }: { initialTab?: string }) {
   const { user } = useAuth()
   const router = useRouter()
-  const { bookings, packages, updateBookingStatus } = useCaterProData()
+  const { bookings, packages, transactions, updateBookingStatus } = useCaterProData()
 
   const [activeTab, setActiveTab] = React.useState(initialTab)
   const [profileName, setProfileName] = React.useState(user?.name ?? "")
@@ -114,7 +114,7 @@ function CustomerDashboardContent({ initialTab = "overview" }: { initialTab?: st
     }
   }, [myBookings.length])
 
-  const paymentHistory = myBookings.filter((b) => b.paymentStatus === "Paid")
+  const paymentHistory = transactions
   const spendChartData = analytics?.monthlySpend ?? []
   const statusSlices = React.useMemo(() => {
     const palette = ["bg-amber-500", "bg-sky-500", "bg-indigo-500", "bg-emerald-500", "bg-primary"]
@@ -427,7 +427,8 @@ function CustomerDashboardContent({ initialTab = "overview" }: { initialTab?: st
             Payment History
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Completed payments for your catering bookings.
+            All SSLCommerz payment attempts and completed payments for your
+            bookings.
           </p>
           {paymentHistory.length === 0 ? (
             <p className="mt-4 text-sm text-muted-foreground">
@@ -436,44 +437,60 @@ function CustomerDashboardContent({ initialTab = "overview" }: { initialTab?: st
             </p>
           ) : (
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left text-sm">
+              <table className="w-full min-w-[720px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs font-semibold text-muted-foreground uppercase">
                     <th className="py-3 pr-4">Booking</th>
                     <th className="py-3 pr-4">Package</th>
-                    <th className="py-3 pr-4">Paid On</th>
+                    <th className="py-3 pr-4">Date</th>
                     <th className="py-3 pr-4">Method</th>
                     <th className="py-3 pr-4">Reference</th>
+                    <th className="py-3 pr-4">Status</th>
                     <th className="py-3 text-right">Amount</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {paymentHistory.map((booking) => (
-                    <tr key={booking.id} className="hover:bg-muted/30">
+                  {paymentHistory.map((txn) => (
+                    <tr key={txn.id} className="hover:bg-muted/30">
                       <td className="py-3 pr-4">
                         <Link
-                          href={`/bookings/${booking.id}`}
+                          href={`/bookings/${txn.bookingId}`}
                           className="font-mono text-xs font-bold text-primary hover:underline"
                         >
-                          {booking.id}
+                          {txn.bookingId}
                         </Link>
                       </td>
                       <td className="py-3 pr-4 text-xs font-semibold text-foreground">
-                        {booking.packageTitle}
+                        {txn.packageTitle ?? "—"}
                       </td>
                       <td className="py-3 pr-4 text-xs text-muted-foreground">
-                        {booking.paidAt
-                          ? new Date(booking.paidAt).toLocaleDateString()
-                          : booking.createdAt}
+                        {txn.paidAt
+                          ? new Date(txn.paidAt).toLocaleDateString()
+                          : new Date(txn.createdAt).toLocaleDateString()}
                       </td>
                       <td className="py-3 pr-4 text-xs capitalize text-foreground">
-                        {booking.paymentMethod ?? "Card"}
+                        {txn.paymentMethod ?? "SSLCommerz"}
                       </td>
                       <td className="py-3 pr-4 font-mono text-xs text-muted-foreground">
-                        {booking.paymentReference ?? "—"}
+                        {txn.paymentReference ?? txn.tranId}
+                      </td>
+                      <td className="py-3 pr-4">
+                        <span
+                          className={
+                            txn.status === "Paid"
+                              ? "inline-flex rounded-lg bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                              : txn.status === "Failed"
+                                ? "inline-flex rounded-lg bg-destructive/10 px-2 py-1 text-xs font-semibold text-destructive"
+                                : txn.status === "Refunded"
+                                  ? "inline-flex rounded-lg bg-muted px-2 py-1 text-xs font-semibold text-foreground"
+                                  : "inline-flex rounded-lg bg-amber-500/10 px-2 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                          }
+                        >
+                          {txn.status === "Pending" ? "Awaiting Payment" : txn.status}
+                        </span>
                       </td>
                       <td className="py-3 text-right font-mono text-xs font-bold text-foreground">
-                        {formatBDT(booking.totalAmount)}
+                        {formatBDT(txn.amount)}
                       </td>
                     </tr>
                   ))}

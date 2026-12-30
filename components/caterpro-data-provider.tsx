@@ -9,7 +9,9 @@ import {
   type BookingRecord,
   type BookingStatus,
   type CateringPackage,
+  formatBDT,
   type MenuItem,
+  type PaymentTransaction,
   type PartnerBusiness,
   type PlatformUserRecord,
   type ServiceCategory,
@@ -65,12 +67,14 @@ interface CaterProDataContextValue {
   packages: CateringPackage[]
   testimonials: Testimonial[]
   bookings: BookingRecord[]
+  transactions: PaymentTransaction[]
   categories: ServiceCategory[]
   partners: PartnerBusiness[]
   users: PlatformUserRecord[]
   createBooking: (input: CreateBookingInput) => Promise<ApiResult<BookingRecord>>
   updateBookingStatus: (bookingId: string, status: BookingStatus) => Promise<boolean>
-  payBooking: (bookingId: string, paymentMethod?: string) => Promise<boolean>
+  initiatePayment: (bookingId: string) => Promise<boolean>
+  refundTransaction: (transactionId: string) => Promise<boolean>
   submitBookingReview: (
     bookingId: string,
     rating: number,
@@ -115,6 +119,7 @@ export function CaterProDataProvider({
   const [packages, setPackages] = React.useState<CateringPackage[]>([])
   const [testimonials, setTestimonials] = React.useState<Testimonial[]>([])
   const [bookings, setBookings] = React.useState<BookingRecord[]>([])
+  const [transactions, setTransactions] = React.useState<PaymentTransaction[]>([])
   const [categories, setCategories] = React.useState<ServiceCategory[]>([])
   const [partners, setPartners] = React.useState<PartnerBusiness[]>([])
   const [users, setUsers] = React.useState<PlatformUserRecord[]>([])
@@ -133,6 +138,7 @@ export function CaterProDataProvider({
         bookingsRes,
         partnersRes,
         usersRes,
+        transactionsRes,
       ] = await Promise.all([
         apiRequest<{ packages: CateringPackage[] }>("/api/packages?includeDrafts=true&limit=100"),
         apiRequest<{ categories: ServiceCategory[] }>("/api/categories"),
@@ -146,6 +152,11 @@ export function CaterProDataProvider({
         user?.role === "admin"
           ? apiRequest<{ users: PlatformUserRecord[] }>("/api/users", { requireAuth: true })
           : Promise.resolve({ data: null, error: null }),
+        user
+          ? apiRequest<{ transactions: PaymentTransaction[] }>("/api/payments", {
+              requireAuth: true,
+            })
+          : Promise.resolve({ data: null, error: null }),
       ])
 
       if (!active) return
@@ -157,6 +168,7 @@ export function CaterProDataProvider({
       if (categoriesRes.data) setCategories(categoriesRes.data.categories)
       if (testimonialsRes.data) setTestimonials(testimonialsRes.data.testimonials)
       setBookings(bookingsRes.data ? bookingsRes.data.bookings : [])
+      setTransactions(transactionsRes.data ? transactionsRes.data.transactions : [])
       setPartners(partnersRes.data ? partnersRes.data.partners : [])
       setUsers(usersRes.data ? usersRes.data.users : [])
     })()
@@ -213,23 +225,53 @@ export function CaterProDataProvider({
     [toast]
   )
 
-  const payBooking = React.useCallback(
-    async (bookingId: string, paymentMethod = "bkash"): Promise<boolean> => {
-      const res = await apiRequest<{ booking: BookingRecord }>(
-        `/api/bookings/${encodeURIComponent(bookingId)}/pay`,
-        { method: "POST", requireAuth: true, body: JSON.stringify({ paymentMethod }) }
-      )
-      if (!res.data) {
-        toast.error("Payment failed", res.error || "Unable to verify payment.")
+  const initiatePayment = React.useCallback(
+    async (bookingId: string): Promise<boolean> => {
+      const res = await apiRequest<{
+        url: string
+        tranId: string
+        transactionId: string
+        amount: number
+      }>("/api/payments/initiate", {
+        method: "POST",
+        requireAuth: true,
+        body: JSON.stringify({ bookingId }),
+      })
+      if (!res.data?.url) {
+        toast.error(
+          "Payment initiation failed",
+          res.error || "Unable to start the payment. Please try again."
+        )
         return false
       }
-      setBookings((prev) =>
-        prev.map((booking) => (booking.id === bookingId ? res.data!.booking : booking))
-      )
       toast.success(
-        "Payment Successful",
-        `Payment verified for ${bookingId} via ${paymentMethod.toUpperCase()}.`
+        "Redirecting to SSLCommerz",
+        `You will pay ${formatBDT(res.data.amount)} securely via SSLCommerz.`
       )
+      window.location.href = res.data.url
+      return true
+    },
+    [toast]
+  )
+
+  const refundTransaction = React.useCallback(
+    async (transactionId: string): Promise<boolean> => {
+      const res = await apiRequest<{ transaction: PaymentTransaction }>(
+        `/api/payments/${encodeURIComponent(transactionId)}/refund`,
+        {
+          method: "POST",
+          requireAuth: true,
+          body: JSON.stringify({ remarks: "Refund issued by platform admin" }),
+        }
+      )
+      if (!res.data) {
+        toast.error("Refund failed", res.error || "Unable to process the refund.")
+        return false
+      }
+      setTransactions((prev) =>
+        prev.map((txn) => (txn.id === res.data!.transaction.id ? res.data!.transaction : txn))
+      )
+      toast.success("Refund Issued", "The payment has been refunded via SSLCommerz.")
       return true
     },
     [toast]
@@ -500,7 +542,9 @@ export function CaterProDataProvider({
       users,
       createBooking,
       updateBookingStatus,
-      payBooking,
+      initiatePayment,
+      refundTransaction,
+      transactions,
       submitBookingReview,
       createPackage,
       updatePackage,
@@ -524,7 +568,9 @@ export function CaterProDataProvider({
       users,
       createBooking,
       updateBookingStatus,
-      payBooking,
+      initiatePayment,
+      refundTransaction,
+      transactions,
       submitBookingReview,
       createPackage,
       updatePackage,

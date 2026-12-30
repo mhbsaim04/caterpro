@@ -51,9 +51,11 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
   const { user } = useAuth()
   const {
     bookings,
+    transactions,
     packages,
     users,
     categories,
+    refundTransaction,
     toggleUserStatus,
     changeUserRole,
     setPackageStatus,
@@ -1253,9 +1255,9 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
             <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
               <p className="text-xs font-semibold text-muted-foreground uppercase">Successful Transactions</p>
               <p className="mt-2 font-mono text-2xl font-extrabold text-foreground">
-                {bookings.filter((b) => b.paymentStatus === "Paid").length}
+                {transactions.filter((t) => t.status === "Paid").length}
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">Verified paid bookings</p>
+              <p className="mt-1 text-xs text-muted-foreground">Verified via SSLCommerz</p>
             </div>
             <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
               <p className="text-xs font-semibold text-muted-foreground uppercase">Pending Payments</p>
@@ -1269,8 +1271,11 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
             </div>
             <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
               <p className="text-xs font-semibold text-muted-foreground uppercase">Failed / Refunded</p>
-              <p className="mt-2 font-mono text-2xl font-extrabold text-foreground">0</p>
-              <p className="mt-1 text-xs text-muted-foreground">No failed or refunded transactions</p>
+              <p className="mt-2 font-mono text-2xl font-extrabold text-foreground">
+                {transactions.filter((t) => t.status === "Failed").length} /{" "}
+                {transactions.filter((t) => t.status === "Refunded").length}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">Failed and refunded transactions</p>
             </div>
           </div>
 
@@ -1279,14 +1284,14 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
               <CreditCard className="size-5 text-primary" />
               All Payment Transactions
             </h2>
-            {bookings.filter((b) => b.paymentStatus === "Paid").length === 0 ? (
+            {transactions.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">
-                No successful payments yet. Transactions appear here after
-                customers pay for completed events.
+                No payment transactions yet. Transactions appear here after
+                customers pay for completed events via SSLCommerz.
               </p>
             ) : (
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[840px] text-left text-sm">
+                <table className="w-full min-w-[920px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-border text-xs font-semibold text-muted-foreground uppercase">
                       <th className="py-3 pr-4">Transaction</th>
@@ -1295,47 +1300,70 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
                       <th className="py-3 pr-4">Booking</th>
                       <th className="py-3 pr-4">Method</th>
                       <th className="py-3 pr-4">Status</th>
-                      <th className="py-3 text-right">Amount</th>
+                      <th className="py-3 pr-4 text-right">Amount</th>
+                      <th className="py-3 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {bookings
-                      .filter((b) => b.paymentStatus === "Paid")
-                      .map((booking) => (
-                        <tr key={booking.id} className="hover:bg-muted/30">
-                          <td className="py-3 pr-4 font-mono text-xs text-foreground">
-                            {booking.paymentReference ?? "—"}
-                            <span className="block text-muted-foreground">
-                              {booking.paidAt
-                                ? new Date(booking.paidAt).toLocaleDateString()
-                                : booking.createdAt}
-                            </span>
-                          </td>
-                          <td className="py-3 pr-4 text-xs font-medium text-foreground">
-                            {booking.customerName}
-                          </td>
-                          <td className="py-3 pr-4 text-xs text-foreground">{booking.catererName}</td>
-                          <td className="py-3 pr-4">
-                            <Link
-                              href={`/bookings/${booking.id}`}
-                              className="text-xs font-semibold text-primary hover:underline"
+                    {transactions.map((txn) => (
+                      <tr key={txn.id} className="hover:bg-muted/30">
+                        <td className="py-3 pr-4 font-mono text-xs text-foreground">
+                          {txn.paymentReference ?? txn.tranId}
+                          <span className="block text-muted-foreground">
+                            {txn.paidAt
+                              ? new Date(txn.paidAt).toLocaleDateString()
+                              : new Date(txn.createdAt).toLocaleDateString()}
+                          </span>
+                        </td>
+                        <td className="py-3 pr-4 text-xs font-medium text-foreground">
+                          {txn.customerName}
+                        </td>
+                        <td className="py-3 pr-4 text-xs text-foreground">{txn.catererName}</td>
+                        <td className="py-3 pr-4">
+                          <Link
+                            href={`/bookings/${txn.bookingId}`}
+                            className="text-xs font-semibold text-primary hover:underline"
+                          >
+                            {txn.packageTitle ?? "Booking"} ({txn.bookingId})
+                          </Link>
+                        </td>
+                        <td className="py-3 pr-4 text-xs capitalize text-foreground">
+                          {txn.paymentMethod ?? "SSLCommerz"}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <span
+                            className={
+                              txn.status === "Paid"
+                                ? "inline-flex rounded-lg bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                                : txn.status === "Failed"
+                                  ? "inline-flex rounded-lg bg-destructive/10 px-2 py-1 text-xs font-semibold text-destructive"
+                                  : txn.status === "Refunded"
+                                    ? "inline-flex rounded-lg bg-muted px-2 py-1 text-xs font-semibold text-foreground"
+                                    : "inline-flex rounded-lg bg-amber-500/10 px-2 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                            }
+                          >
+                            {txn.status === "Pending" ? "Awaiting Payment" : txn.status}
+                          </span>
+                        </td>
+                        <td className="py-3 pr-4 text-right font-mono text-xs font-bold text-foreground">
+                          {formatBDT(txn.amount)}
+                        </td>
+                        <td className="py-3 text-right">
+                          {txn.status === "Paid" ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={() => refundTransaction(txn.id)}
                             >
-                              {booking.packageTitle} ({booking.id})
-                            </Link>
-                          </td>
-                          <td className="py-3 pr-4 text-xs capitalize text-foreground">
-                            {booking.paymentMethod ?? "Card"}
-                          </td>
-                          <td className="py-3 pr-4">
-                            <span className="inline-flex rounded-lg bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                              Successful
-                            </span>
-                          </td>
-                          <td className="py-3 text-right font-mono text-xs font-bold text-foreground">
-                            {formatBDT(booking.totalAmount)}
-                          </td>
-                        </tr>
-                      ))}
+                              Refund
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>

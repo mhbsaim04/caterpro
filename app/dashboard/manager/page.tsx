@@ -170,6 +170,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
   const router = useRouter()
   const {
     bookings,
+    transactions,
     packages,
     categories,
     updateBookingStatus,
@@ -287,12 +288,17 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
   const awaitingPaymentCount = managerBookings.filter(
     (b) => b.status === "Completed" && b.paymentStatus === "Unpaid"
   ).length
-  const revenueReceived = managerBookings
-    .filter((b) => b.paymentStatus === "Paid")
-    .reduce((sum, b) => sum + b.totalAmount, 0)
-  const successfulTransactions = managerBookings.filter(
-    (b) => b.paymentStatus === "Paid"
-  ).length
+  const paidTransactions = transactions.filter((t) => t.status === "Paid")
+  const revenueReceived =
+    paidTransactions.length > 0
+      ? paidTransactions.reduce((sum, t) => sum + t.amount, 0)
+      : managerBookings
+          .filter((b) => b.paymentStatus === "Paid")
+          .reduce((sum, b) => sum + b.totalAmount, 0)
+  const successfulTransactions =
+    paidTransactions.length > 0
+      ? paidTransactions.length
+      : managerBookings.filter((b) => b.paymentStatus === "Paid").length
   const pendingPaymentsAmount = managerBookings
     .filter((b) => b.status === "Completed" && b.paymentStatus === "Unpaid")
     .reduce((sum, b) => sum + b.totalAmount, 0)
@@ -1379,10 +1385,10 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
             <h2 className="font-heading text-lg font-bold text-foreground">
               Payment Records
             </h2>
-            {successfulTransactions === 0 ? (
+            {transactions.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">
-                No payments received yet. Customer payments appear here after
-                an event is Completed and paid.
+                No payment attempts yet. Customer payments appear here after
+                an event is Completed and paid via SSLCommerz.
               </p>
             ) : (
               <div className="mt-4 overflow-x-auto">
@@ -1398,42 +1404,50 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {managerBookings
-                      .filter((b) => b.paymentStatus === "Paid")
-                      .map((booking) => (
-                        <tr key={booking.id} className="hover:bg-muted/30">
-                          <td className="py-3 pr-4 font-mono text-xs text-foreground">
-                            {booking.paymentReference ?? "—"}
-                            <span className="block text-muted-foreground">
-                              {booking.paidAt
-                                ? new Date(booking.paidAt).toLocaleDateString()
-                                : booking.createdAt}
-                            </span>
-                          </td>
-                          <td className="py-3 pr-4 text-xs font-medium text-foreground">
-                            {booking.customerName}
-                          </td>
-                          <td className="py-3 pr-4">
-                            <Link
-                              href={`/bookings/${booking.id}`}
-                              className="text-xs font-semibold text-primary hover:underline"
-                            >
-                              {booking.packageTitle} ({booking.id})
-                            </Link>
-                          </td>
-                          <td className="py-3 pr-4 text-xs capitalize text-foreground">
-                            {booking.paymentMethod ?? "Card"}
-                          </td>
-                          <td className="py-3 pr-4">
-                            <span className="inline-flex rounded-lg bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                              Paid
-                            </span>
-                          </td>
-                          <td className="py-3 text-right font-mono text-xs font-bold text-foreground">
-                            {formatBDT(booking.totalAmount)}
-                          </td>
-                        </tr>
-                      ))}
+                    {transactions.map((txn) => (
+                      <tr key={txn.id} className="hover:bg-muted/30">
+                        <td className="py-3 pr-4 font-mono text-xs text-foreground">
+                          {txn.paymentReference ?? txn.tranId}
+                          <span className="block text-muted-foreground">
+                            {txn.paidAt
+                              ? new Date(txn.paidAt).toLocaleDateString()
+                              : new Date(txn.createdAt).toLocaleDateString()}
+                          </span>
+                        </td>
+                        <td className="py-3 pr-4 text-xs font-medium text-foreground">
+                          {txn.customerName}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <Link
+                            href={`/bookings/${txn.bookingId}`}
+                            className="text-xs font-semibold text-primary hover:underline"
+                          >
+                            {txn.packageTitle ?? "Booking"} ({txn.bookingId})
+                          </Link>
+                        </td>
+                        <td className="py-3 pr-4 text-xs capitalize text-foreground">
+                          {txn.paymentMethod ?? "SSLCommerz"}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <span
+                            className={
+                              txn.status === "Paid"
+                                ? "inline-flex rounded-lg bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                                : txn.status === "Failed"
+                                  ? "inline-flex rounded-lg bg-destructive/10 px-2 py-1 text-xs font-semibold text-destructive"
+                                  : txn.status === "Refunded"
+                                    ? "inline-flex rounded-lg bg-muted px-2 py-1 text-xs font-semibold text-foreground"
+                                    : "inline-flex rounded-lg bg-amber-500/10 px-2 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                            }
+                          >
+                            {txn.status === "Pending" ? "Awaiting Payment" : txn.status}
+                          </span>
+                        </td>
+                        <td className="py-3 text-right font-mono text-xs font-bold text-foreground">
+                          {formatBDT(txn.amount)}
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>

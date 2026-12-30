@@ -74,7 +74,7 @@ function BookingDetailsContent() {
     bookings,
     packages,
     updateBookingStatus,
-    payBooking,
+    initiatePayment,
     submitBookingReview,
   } = useCaterProData()
 
@@ -87,8 +87,21 @@ function BookingDetailsContent() {
     null | "cancel" | "reject"
   >(null)
   const [showPaymentPanel, setShowPaymentPanel] = React.useState(false)
-  const [paymentMethod, setPaymentMethod] = React.useState("bkash")
   const [isPaying, setIsPaying] = React.useState(false)
+  const [paymentNotice] = React.useState<string | null>(() => {
+    if (typeof window === "undefined") return null
+    const outcome = new URLSearchParams(window.location.search).get("payment")
+    if (outcome === "success") {
+      return "Payment successful — verified by SSLCommerz. Your booking is now marked Paid."
+    }
+    if (outcome === "failed") {
+      return "Payment was not completed. No amount was charged — you can try paying again."
+    }
+    if (outcome === "cancelled") {
+      return "Payment was cancelled at the gateway. You can try again when ready."
+    }
+    return null
+  })
   const [reviewRating, setReviewRating] = React.useState(5)
   const [reviewComment, setReviewComment] = React.useState("")
   const [isReviewing, setIsReviewing] = React.useState(false)
@@ -152,10 +165,11 @@ function BookingDetailsContent() {
   const handlePaymentConfirm = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setIsPaying(true)
-    const ok = await payBooking(booking.id, paymentMethod)
-    setIsPaying(false)
-    if (ok) {
-      setShowPaymentPanel(false)
+    // Redirects the browser to the SSLCommerz gateway page. The booking is
+    // marked Paid only after backend verification of the gateway response.
+    const redirected = await initiatePayment(booking.id)
+    if (!redirected) {
+      setIsPaying(false)
     }
   }
 
@@ -179,6 +193,19 @@ function BookingDetailsContent() {
         <ArrowLeft className="size-4" />
         Back to Dashboard
       </Link>
+
+      {paymentNotice && (
+        <p
+          role="status"
+          className={
+            paymentNotice.startsWith("Payment successful")
+              ? "mt-5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300"
+              : "mt-5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive"
+          }
+        >
+          {paymentNotice}
+        </p>
+      )}
 
       {/* Header Card */}
       <div className="mt-5 rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
@@ -352,52 +379,27 @@ function BookingDetailsContent() {
               .
             </p>
 
-            <form
-              onSubmit={handlePaymentConfirm}
-              className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3"
-            >
-              <div>
-                <label
-                  htmlFor="payment-method"
-                  className="text-xs font-semibold text-foreground uppercase"
-                >
-                  Payment Method
-                </label>
-                <select
-                  id="payment-method"
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="mt-1.5 h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
-                >
-                  <option value="bkash">bKash Mobile Banking</option>
-                  <option value="nagad">Nagad Mobile Banking</option>
-                  <option value="card">Visa / Mastercard / Amex (SSLCommerz)</option>
-                  <option value="bank">Bank Transfer (BEFTN / NPSB)</option>
-                </select>
+            <div className="mt-4 flex flex-col gap-4 rounded-xl bg-muted/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-sm text-muted-foreground">
+                <p>
+                  <span className="font-semibold text-foreground">Billing reference:</span>{" "}
+                  <span className="font-mono">{booking.id}</span>
+                </p>
+                <p className="mt-1">
+                  You will be redirected to the secure SSLCommerz gateway
+                  (bKash, Nagad, cards &amp; bank) to pay the full amount in a
+                  single transaction. Your booking is marked Paid only after
+                  the payment is verified on our server.
+                </p>
               </div>
-              <div>
-                <label
-                  htmlFor="payment-ref"
-                  className="text-xs font-semibold text-foreground uppercase"
-                >
-                  Billing Reference
-                </label>
-                <input
-                  id="payment-ref"
-                  type="text"
-                  defaultValue={booking.id}
-                  readOnly
-                  className="mt-1.5 h-10 w-full rounded-xl border border-input bg-muted px-3 font-mono text-sm"
-                />
-              </div>
-              <div className="flex items-end gap-2">
-                <Button type="submit" size="lg" className="w-full" disabled={isPaying}>
+              <form onSubmit={handlePaymentConfirm} className="shrink-0">
+                <Button type="submit" size="lg" disabled={isPaying}>
                   {isPaying
-                    ? "Processing Payment..."
-                    : `Confirm & Pay ${formatBDT(booking.totalAmount)}`}
+                    ? "Redirecting to Gateway..."
+                    : `Pay ${formatBDT(booking.totalAmount)} via SSLCommerz`}
                 </Button>
-              </div>
-            </form>
+              </form>
+            </div>
           </div>
         )}
 
