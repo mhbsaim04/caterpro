@@ -3,7 +3,7 @@ import Link from "next/link"
 import { ArrowRight, MapPin, Star, Users } from "lucide-react"
 
 import { buttonVariants } from "@/components/ui/button"
-import type { CateringPackage } from "@/lib/caterpro-data"
+import { type CateringPackage, formatBDT } from "@/lib/caterpro-data"
 import { cn } from "@/lib/utils"
 
 interface PackageCardProps {
@@ -67,7 +67,7 @@ export function PackageCard({ pkg }: PackageCardProps) {
               Fixed Price
             </span>
             <span className="font-mono text-base font-bold text-foreground">
-              ${pkg.pricePerGuest}
+              {formatBDT(pkg.pricePerGuest)}
               <span className="text-xs font-normal text-muted-foreground">
                 {" "}
                 / guest

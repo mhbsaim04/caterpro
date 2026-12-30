@@ -3,14 +3,70 @@
 import * as React from "react"
 import { CheckCircle2, Clock, Mail, MapPin, Phone, Send } from "lucide-react"
 
+import { useToast } from "@/components/toast-provider"
 import { Button } from "@/components/ui/button"
 
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000"
+
 export default function ContactPage() {
+  const toast = useToast()
+  const [name, setName] = React.useState("")
+  const [email, setEmail] = React.useState("")
+  const [topic, setTopic] = React.useState("Event Booking Question")
+  const [message, setMessage] = React.useState("")
+  const [error, setError] = React.useState("")
+  const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [submitted, setSubmitted] = React.useState(false)
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setSubmitted(true)
+    setError("")
+
+    if (name.trim().length < 2) {
+      setError("Please enter your full name (at least 2 characters).")
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("Please enter a valid email address.")
+      return
+    }
+    if (message.trim().length < 10) {
+      setError("Please write a message of at least 10 characters.")
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/contact`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          topic,
+          message: message.trim(),
+        }),
+      })
+      const body = (await response.json().catch(() => ({}))) as { error?: string }
+      if (!response.ok) {
+        const msg = body.error || "Unable to send your message right now."
+        setError(msg)
+        toast.error("Message not sent", msg)
+        return
+      }
+      setSubmitted(true)
+      setName("")
+      setEmail("")
+      setMessage("")
+      toast.success("Message Sent", "Our team will reply within one business day.")
+    } catch {
+      const msg = "Unable to reach the server. Please try again later."
+      setError(msg)
+      toast.error("Network Error", msg)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -38,7 +94,7 @@ export default function ContactPage() {
                   Headquarters
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  420 Culinary Plaza, Suite 300, Austin, TX 78701
+                  House 42, Road 11, Banani, Dhaka 1213, Bangladesh
                 </p>
               </div>
             </div>
@@ -48,7 +104,7 @@ export default function ContactPage() {
               <div>
                 <p className="text-sm font-semibold text-foreground">Email</p>
                 <p className="text-sm text-muted-foreground">
-                  hello@caterpro.com
+                  hello@caterpro.com.bd
                 </p>
               </div>
             </div>
@@ -58,7 +114,7 @@ export default function ContactPage() {
               <div>
                 <p className="text-sm font-semibold text-foreground">Phone</p>
                 <p className="text-sm text-muted-foreground">
-                  +1 (555) 234-8910
+                  +880 1711-000123
                 </p>
               </div>
             </div>
@@ -70,7 +126,7 @@ export default function ContactPage() {
                   Support Hours
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  Mon – Sat, 8:00 AM – 8:00 PM CST
+                  Sat – Thu, 9:00 AM – 8:00 PM BST
                 </p>
               </div>
             </div>
@@ -88,7 +144,7 @@ export default function ContactPage() {
 
             {submitted ? (
               <div className="mt-6 flex flex-col items-start gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-6">
-                <CheckCircle2 className="size-6 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="size-6 text-emerald-600" />
                 <h3 className="font-heading text-lg font-bold text-foreground">
                   Message Received
                 </h3>
@@ -105,7 +161,7 @@ export default function ContactPage() {
                 </Button>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+              <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <label
@@ -118,6 +174,9 @@ export default function ContactPage() {
                       id="contact-name"
                       type="text"
                       required
+                      minLength={2}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
                       placeholder="Nadia Rahman"
                       className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
                     />
@@ -133,7 +192,9 @@ export default function ContactPage() {
                       id="contact-email"
                       type="email"
                       required
-                      placeholder="nadia@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="nadia.rahman@gmail.com"
                       className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
                     />
                   </div>
@@ -148,6 +209,8 @@ export default function ContactPage() {
                   </label>
                   <select
                     id="contact-topic"
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value)}
                     className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
                   >
                     <option>Event Booking Question</option>
@@ -168,13 +231,22 @@ export default function ContactPage() {
                     id="contact-message"
                     rows={4}
                     required
+                    minLength={10}
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
                     placeholder="Tell us about your event date, expected guests, or catering partnership inquiry..."
                     className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
                   />
                 </div>
 
-                <Button type="submit" size="lg">
-                  Send Message
+                {error && (
+                  <p role="alert" className="text-sm font-medium text-destructive">
+                    {error}
+                  </p>
+                )}
+
+                <Button type="submit" size="lg" disabled={isSubmitting}>
+                  {isSubmitting ? "Sending..." : "Send Message"}
                   <Send className="size-4" />
                 </Button>
               </form>

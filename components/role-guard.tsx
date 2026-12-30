@@ -111,10 +111,10 @@ export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
             <ArrowRight className="size-4" />
           </Link>
           <Link
-            href="/packages"
+            href="/"
             className={buttonVariants({ variant: "outline", size: "lg" })}
           >
-            Browse Packages
+            Return to Homepage
           </Link>
         </div>
       </div>

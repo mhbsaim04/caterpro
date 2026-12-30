@@ -15,6 +15,7 @@ import {
 
 import { useAuth } from "@/components/auth-provider"
 import { BrandLogo } from "@/components/brand-logo"
+import { NotificationsBell } from "@/components/notifications-bell"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -159,6 +160,7 @@ export function Navbar() {
             </div>
           ) : user ? (
             <div ref={dropdownRef} className="relative flex items-center gap-2">
+              <NotificationsBell />
               <Link
                 href={dashboardHref}
                 className={cn(
@@ -284,7 +286,8 @@ export function Navbar() {
         </div>
 
         {/* Mobile Menu Trigger */}
-        <div className="flex items-center md:hidden">
+        <div className="flex items-center gap-2 md:hidden">
+          {user && <NotificationsBell />}
           <Button
             type="button"
             variant="outline"

@@ -94,29 +94,35 @@ export function BreakdownChartCard({
         <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
       </div>
 
-      <div className="mt-5 space-y-3.5">
-        {slices.map((slice) => {
-          const pct = Math.round((slice.count / total) * 100)
-          return (
-            <div key={slice.label} className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-foreground">
-                  {slice.label}
-                </span>
-                <span className="font-mono font-semibold text-muted-foreground">
-                  {slice.count} ({pct}%)
-                </span>
+      {slices.length === 0 ? (
+        <p className="mt-5 text-xs text-muted-foreground">
+          No records yet to visualize.
+        </p>
+      ) : (
+        <div className="mt-5 space-y-3.5">
+          {slices.map((slice) => {
+            const pct = Math.round((slice.count / total) * 100)
+            return (
+              <div key={slice.label} className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-foreground">
+                    {slice.label}
+                  </span>
+                  <span className="font-mono font-semibold text-muted-foreground">
+                    {slice.count} ({pct}%)
+                  </span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    style={{ width: `${Math.max(4, pct)}%` }}
+                    className={cn("h-full rounded-full", slice.colorClass)}
+                  />
+                </div>
               </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  style={{ width: `${Math.max(4, pct)}%` }}
-                  className={cn("h-full rounded-full", slice.colorClass)}
-                />
-              </div>
-            </div>
-          )
-        })}
-      </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

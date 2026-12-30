@@ -22,7 +22,7 @@ import { useCaterProData } from "@/components/caterpro-data-provider"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { RoleGuard } from "@/components/role-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
-import type { BookingStatus } from "@/lib/caterpro-data"
+import { type BookingStatus, formatBDT } from "@/lib/caterpro-data"
 import { cn } from "@/lib/utils"
 
 const TIMELINE_STEPS: BookingStatus[] = [
@@ -85,9 +85,11 @@ function BookingDetailsContent() {
     null | "cancel" | "reject"
   >(null)
   const [showPaymentPanel, setShowPaymentPanel] = React.useState(false)
-  const [paymentMethod, setPaymentMethod] = React.useState("card")
+  const [paymentMethod, setPaymentMethod] = React.useState("bkash")
+  const [isPaying, setIsPaying] = React.useState(false)
   const [reviewRating, setReviewRating] = React.useState(5)
   const [reviewComment, setReviewComment] = React.useState("")
+  const [isReviewing, setIsReviewing] = React.useState(false)
 
   if (!booking) {
     return (
@@ -147,15 +149,23 @@ function BookingDetailsContent() {
 
   const handlePaymentConfirm = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    await payBooking(booking.id)
-    setShowPaymentPanel(false)
+    setIsPaying(true)
+    const ok = await payBooking(booking.id, paymentMethod)
+    setIsPaying(false)
+    if (ok) {
+      setShowPaymentPanel(false)
+    }
   }
 
   const handleReviewSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!reviewComment.trim()) return
-    await submitBookingReview(booking.id, reviewRating, reviewComment)
-    setReviewComment("")
+    if (reviewComment.trim().length < 5) return
+    setIsReviewing(true)
+    const ok = await submitBookingReview(booking.id, reviewRating, reviewComment.trim())
+    setIsReviewing(false)
+    if (ok) {
+      setReviewComment("")
+    }
   }
 
   return (
@@ -272,7 +282,7 @@ function BookingDetailsContent() {
                   onClick={() => setShowPaymentPanel((prev) => !prev)}
                 >
                   <CreditCard className="size-4" />
-                  Pay Full Amount (${booking.totalAmount.toLocaleString()})
+                  Pay Full Amount ({formatBDT(booking.totalAmount)})
                 </Button>
               )}
           </div>
@@ -323,7 +333,7 @@ function BookingDetailsContent() {
               Your catering service has been marked Completed. Confirm payment
               below to settle your invoice of{" "}
               <span className="font-mono font-bold text-foreground">
-                ${booking.totalAmount.toLocaleString()}
+                {formatBDT(booking.totalAmount)}
               </span>
               .
             </p>
@@ -345,8 +355,10 @@ function BookingDetailsContent() {
                   onChange={(e) => setPaymentMethod(e.target.value)}
                   className="mt-1.5 h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
                 >
-                  <option value="card">Visa / Mastercard (•••• 4242)</option>
-                  <option value="bank">Instant Bank Transfer</option>
+                  <option value="bkash">bKash Mobile Banking</option>
+                  <option value="nagad">Nagad Mobile Banking</option>
+                  <option value="card">Visa / Mastercard / Amex (SSLCommerz)</option>
+                  <option value="bank">Bank Transfer (BEFTN / NPSB)</option>
                 </select>
               </div>
               <div>
@@ -365,8 +377,10 @@ function BookingDetailsContent() {
                 />
               </div>
               <div className="flex items-end gap-2">
-                <Button type="submit" size="lg" className="w-full">
-                  Confirm &amp; Pay ${booking.totalAmount.toLocaleString()}
+                <Button type="submit" size="lg" className="w-full" disabled={isPaying}>
+                  {isPaying
+                    ? "Processing Payment..."
+                    : `Confirm & Pay ${formatBDT(booking.totalAmount)}`}
                 </Button>
               </div>
             </form>
@@ -427,7 +441,7 @@ function BookingDetailsContent() {
                 Included Menu — {bookedPackage.title}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                ${bookedPackage.pricePerGuest} per guest · {bookedPackage.category}
+                {formatBDT(bookedPackage.pricePerGuest)} per guest · {bookedPackage.category}
               </p>
               <div className="mt-4 space-y-4">
                 {bookedPackage.menuSections.map((section) => (
@@ -477,7 +491,7 @@ function BookingDetailsContent() {
                   Amount
                 </span>
                 <p className="mt-1 font-mono text-sm font-bold text-foreground">
-                  ${booking.totalAmount.toLocaleString()}
+                  {formatBDT(booking.totalAmount)}
                 </p>
               </div>
               <div className="rounded-xl bg-muted/40 p-4">
@@ -562,7 +576,9 @@ function BookingDetailsContent() {
                     className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm"
                   />
                 </div>
-                <Button type="submit">Submit Verified Review</Button>
+                <Button type="submit" disabled={isReviewing}>
+                  {isReviewing ? "Submitting..." : "Submit Verified Review"}
+                </Button>
               </form>
             ) : (
               <p className="mt-2 text-sm text-muted-foreground">
@@ -603,22 +619,22 @@ function BookingDetailsContent() {
             <div className="mt-4 space-y-2.5 text-sm">
               <div className="flex items-center justify-between text-muted-foreground">
                 <span>
-                  ${booking.pricePerGuest} &times; {booking.guestCount} guests
+                  {formatBDT(booking.pricePerGuest)} &times; {booking.guestCount} guests
                 </span>
                 <span className="font-mono font-semibold text-foreground">
-                  ${subtotal.toLocaleString()}
+                  {formatBDT(subtotal)}
                 </span>
               </div>
               <div className="flex items-center justify-between text-muted-foreground">
                 <span>Service &amp; Setup Fee</span>
                 <span className="font-mono font-semibold text-foreground">
-                  ${booking.serviceFee.toLocaleString()}
+                  {formatBDT(booking.serviceFee)}
                 </span>
               </div>
               <div className="flex items-center justify-between border-t border-border pt-3 text-base font-bold text-foreground">
                 <span>Total Quotation</span>
                 <span className="font-mono text-xl text-primary">
-                  ${booking.totalAmount.toLocaleString()}
+                  {formatBDT(booking.totalAmount)}
                 </span>
               </div>
             </div>

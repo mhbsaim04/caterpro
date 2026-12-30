@@ -2,7 +2,9 @@
 
 import * as React from "react"
 
-import type { UserRole } from "@/components/auth-provider"
+import { type UserRole, useAuth } from "@/components/auth-provider"
+import { useToast } from "@/components/toast-provider"
+import { apiFetch, type ApiResult } from "@/lib/api-client"
 import {
   type BookingRecord,
   type BookingStatus,
@@ -14,8 +16,16 @@ import {
   type Testimonial,
 } from "@/lib/caterpro-data"
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000"
+const CaterProDataContext = React.createContext<
+  CaterProDataContextValue | undefined
+>(undefined)
+
+async function apiRequest<T>(
+  path: string,
+  init?: RequestInit & { requireAuth?: boolean }
+): Promise<ApiResult<T>> {
+  return apiFetch<T>(path, init)
+}
 
 interface CreateBookingInput {
   packageId: string
@@ -47,81 +57,61 @@ interface CreatePackageInput {
   status?: "active" | "draft"
 }
 
+export type { ApiResult }
+
 interface CaterProDataContextValue {
   isLoading: boolean
+  loadError: string | null
   packages: CateringPackage[]
   testimonials: Testimonial[]
   bookings: BookingRecord[]
   categories: ServiceCategory[]
   partners: PartnerBusiness[]
   users: PlatformUserRecord[]
-  createBooking: (input: CreateBookingInput) => Promise<BookingRecord | null>
-  updateBookingStatus: (bookingId: string, status: BookingStatus) => Promise<void>
-  payBooking: (bookingId: string) => Promise<void>
+  createBooking: (input: CreateBookingInput) => Promise<ApiResult<BookingRecord>>
+  updateBookingStatus: (bookingId: string, status: BookingStatus) => Promise<boolean>
+  payBooking: (bookingId: string, paymentMethod?: string) => Promise<boolean>
   submitBookingReview: (
     bookingId: string,
     rating: number,
     comment: string
-  ) => Promise<void>
-  createPackage: (input: CreatePackageInput) => Promise<CateringPackage | null>
+  ) => Promise<boolean>
+  createPackage: (input: CreatePackageInput) => Promise<ApiResult<CateringPackage>>
   updatePackage: (
     packageId: string,
     input: CreatePackageInput
-  ) => Promise<CateringPackage | null>
+  ) => Promise<ApiResult<CateringPackage>>
   setPackageStatus: (
     packageId: string,
     status: "active" | "draft"
-  ) => Promise<void>
-  deletePackage: (packageId: string) => Promise<void>
+  ) => Promise<boolean>
+  deletePackage: (packageId: string) => Promise<boolean>
   togglePartnerStatus: (
     partnerId: string,
     status: PartnerBusiness["status"]
-  ) => Promise<void>
-  toggleUserStatus: (userId: string) => Promise<void>
-  changeUserRole: (userId: string, role: UserRole) => Promise<void>
+  ) => Promise<boolean>
+  toggleUserStatus: (userId: string) => Promise<boolean>
+  changeUserRole: (userId: string, role: UserRole) => Promise<boolean>
   addCategory: (
     name: string,
     description: string,
     image?: string
-  ) => Promise<void>
-  toggleCategory: (categoryId: string) => Promise<void>
-  deleteCategory: (categoryId: string) => Promise<void>
+  ) => Promise<ApiResult<ServiceCategory>>
+  toggleCategory: (categoryId: string) => Promise<boolean>
+  deleteCategory: (categoryId: string) => Promise<boolean>
 }
 
-const CaterProDataContext = React.createContext<
-  CaterProDataContextValue | undefined
->(undefined)
 
-async function apiRequest<T>(
-  path: string,
-  init?: RequestInit
-): Promise<T | null> {
-  try {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
-      ...init,
-    })
-    const body = (await response.json().catch(() => ({}))) as T & {
-      error?: string
-    }
-    if (!response.ok) {
-      console.error(`API ${path} failed:`, body.error || response.status)
-      return null
-    }
-    return body
-  } catch (error) {
-    console.error(`API ${path} failed:`, error)
-    return null
-  }
-}
 
 export function CaterProDataProvider({
   children,
 }: {
   children: React.ReactNode
 }) {
+  const { user, isReady } = useAuth()
+  const toast = useToast()
   const [isLoading, setIsLoading] = React.useState(true)
+  const [loadError, setLoadError] = React.useState<string | null>(null)
   const [packages, setPackages] = React.useState<CateringPackage[]>([])
   const [testimonials, setTestimonials] = React.useState<Testimonial[]>([])
   const [bookings, setBookings] = React.useState<BookingRecord[]>([])
@@ -130,41 +120,57 @@ export function CaterProDataProvider({
   const [users, setUsers] = React.useState<PlatformUserRecord[]>([])
 
   React.useEffect(() => {
+    if (!isReady) return
     let active = true
+
     void (async () => {
+      setIsLoading(true)
+      setLoadError(null)
       const [
-        packagesBody,
-        categoriesBody,
-        bookingsBody,
-        partnersBody,
-        usersBody,
-        testimonialsBody,
+        packagesRes,
+        categoriesRes,
+        testimonialsRes,
+        bookingsRes,
+        partnersRes,
+        usersRes,
       ] = await Promise.all([
-        apiRequest<{ packages: CateringPackage[] }>("/api/packages"),
+        apiRequest<{ packages: CateringPackage[] }>("/api/packages?includeDrafts=true&limit=100"),
         apiRequest<{ categories: ServiceCategory[] }>("/api/categories"),
-        apiRequest<{ bookings: BookingRecord[] }>("/api/bookings"),
-        apiRequest<{ partners: PartnerBusiness[] }>("/api/partners"),
-        apiRequest<{ users: PlatformUserRecord[] }>("/api/users"),
         apiRequest<{ testimonials: Testimonial[] }>("/api/testimonials"),
+        user
+          ? apiRequest<{ bookings: BookingRecord[] }>("/api/bookings", { requireAuth: true })
+          : Promise.resolve({ data: null, error: null }),
+        user?.role === "admin"
+          ? apiRequest<{ partners: PartnerBusiness[] }>("/api/partners", { requireAuth: true })
+          : Promise.resolve({ data: null, error: null }),
+        user?.role === "admin"
+          ? apiRequest<{ users: PlatformUserRecord[] }>("/api/users", { requireAuth: true })
+          : Promise.resolve({ data: null, error: null }),
       ])
+
       if (!active) return
       setIsLoading(false)
-      if (packagesBody) setPackages(packagesBody.packages)
-      if (testimonialsBody) setTestimonials(testimonialsBody.testimonials)
-      if (categoriesBody) setCategories(categoriesBody.categories)
-      if (bookingsBody) setBookings(bookingsBody.bookings)
-      if (partnersBody) setPartners(partnersBody.partners)
-      if (usersBody) setUsers(usersBody.users)
+      if (packagesRes.error && categoriesRes.error) {
+        setLoadError(packagesRes.error)
+      }
+      if (packagesRes.data) setPackages(packagesRes.data.packages)
+      if (categoriesRes.data) setCategories(categoriesRes.data.categories)
+      if (testimonialsRes.data) setTestimonials(testimonialsRes.data.testimonials)
+      setBookings(bookingsRes.data ? bookingsRes.data.bookings : [])
+      setPartners(partnersRes.data ? partnersRes.data.partners : [])
+      setUsers(usersRes.data ? usersRes.data.users : [])
     })()
+
     return () => {
       active = false
     }
-  }, [])
+  }, [isReady, user])
 
   const createBooking = React.useCallback(
-    async (input: CreateBookingInput): Promise<BookingRecord | null> => {
-      const body = await apiRequest<{ booking: BookingRecord }>("/api/bookings", {
+    async (input: CreateBookingInput): Promise<ApiResult<BookingRecord>> => {
+      const res = await apiRequest<{ booking: BookingRecord }>("/api/bookings", {
         method: "POST",
+        requireAuth: true,
         body: JSON.stringify({
           packageId: input.packageId,
           eventType: input.eventType,
@@ -174,225 +180,318 @@ export function CaterProDataProvider({
           specialRequirements: input.specialRequirements,
         }),
       })
-      if (!body) return null
-      setBookings((prev) => [body.booking, ...prev])
-      return body.booking
+      if (!res.data) {
+        toast.error("Booking request failed", res.error || "Please check your details.")
+        return { data: null, error: res.error }
+      }
+      setBookings((prev) => [res.data!.booking, ...prev])
+      toast.success(
+        "Quotation Request Submitted",
+        `Booking ${res.data.booking.id} sent to ${res.data.booking.catererName}.`
+      )
+      return { data: res.data.booking, error: null }
     },
-    []
+    [toast]
   )
 
   const updateBookingStatus = React.useCallback(
-    async (bookingId: string, status: BookingStatus) => {
-      const body = await apiRequest<{ booking: BookingRecord }>(
+    async (bookingId: string, status: BookingStatus): Promise<boolean> => {
+      const res = await apiRequest<{ booking: BookingRecord }>(
         `/api/bookings/${encodeURIComponent(bookingId)}/status`,
-        { method: "PATCH", body: JSON.stringify({ status }) }
+        { method: "PATCH", requireAuth: true, body: JSON.stringify({ status }) }
       )
-      if (body) {
-        setBookings((prev) =>
-          prev.map((booking) => (booking.id === bookingId ? body.booking : booking))
-        )
+      if (!res.data) {
+        toast.error("Could not update status", res.error || "Please try again.")
+        return false
       }
+      setBookings((prev) =>
+        prev.map((booking) => (booking.id === bookingId ? res.data!.booking : booking))
+      )
+      toast.success("Booking Updated", `${bookingId} is now marked as ${status}.`)
+      return true
     },
-    []
+    [toast]
   )
 
-  const payBooking = React.useCallback(async (bookingId: string) => {
-    const body = await apiRequest<{ booking: BookingRecord }>(
-      `/api/bookings/${encodeURIComponent(bookingId)}/pay`,
-      { method: "POST", body: JSON.stringify({ paymentMethod: "card" }) }
-    )
-    if (body) {
-      setBookings((prev) =>
-        prev.map((booking) => (booking.id === bookingId ? body.booking : booking))
+  const payBooking = React.useCallback(
+    async (bookingId: string, paymentMethod = "bkash"): Promise<boolean> => {
+      const res = await apiRequest<{ booking: BookingRecord }>(
+        `/api/bookings/${encodeURIComponent(bookingId)}/pay`,
+        { method: "POST", requireAuth: true, body: JSON.stringify({ paymentMethod }) }
       )
-    }
-  }, [])
+      if (!res.data) {
+        toast.error("Payment failed", res.error || "Unable to verify payment.")
+        return false
+      }
+      setBookings((prev) =>
+        prev.map((booking) => (booking.id === bookingId ? res.data!.booking : booking))
+      )
+      toast.success(
+        "Payment Successful",
+        `Payment verified for ${bookingId} via ${paymentMethod.toUpperCase()}.`
+      )
+      return true
+    },
+    [toast]
+  )
 
   const submitBookingReview = React.useCallback(
-    async (bookingId: string, rating: number, comment: string) => {
-      const body = await apiRequest<{
+    async (bookingId: string, rating: number, comment: string): Promise<boolean> => {
+      const res = await apiRequest<{
         booking: BookingRecord
         package: CateringPackage
       }>(`/api/bookings/${encodeURIComponent(bookingId)}/review`, {
         method: "POST",
+        requireAuth: true,
         body: JSON.stringify({ rating, comment }),
       })
-      if (body) {
-        setBookings((prev) =>
-          prev.map((booking) =>
-            booking.id === bookingId ? body.booking : booking
+      if (!res.data) {
+        toast.error("Review not submitted", res.error || "Please try again.")
+        return false
+      }
+      setBookings((prev) =>
+        prev.map((booking) =>
+          booking.id === bookingId ? res.data!.booking : booking
+        )
+      )
+      if (res.data.package) {
+        setPackages((prev) =>
+          prev.map((pkg) =>
+            pkg.id === res.data!.package.id ? res.data!.package : pkg
           )
         )
-        if (body.package) {
-          setPackages((prev) =>
-            prev.map((pkg) =>
-              pkg.id === body.package.id ? body.package : pkg
-            )
-          )
-        }
-        const testimonialsBody = await apiRequest<{
-          testimonials: Testimonial[]
-        }>("/api/testimonials")
-        if (testimonialsBody) setTestimonials(testimonialsBody.testimonials)
       }
+      const testimonialsRes = await apiRequest<{
+        testimonials: Testimonial[]
+      }>("/api/testimonials")
+      if (testimonialsRes.data) setTestimonials(testimonialsRes.data.testimonials)
+      toast.success("Review Submitted", "Thank you for sharing your feedback.")
+      return true
     },
-    []
+    [toast]
   )
 
   const createPackage = React.useCallback(
-    async (input: CreatePackageInput): Promise<CateringPackage | null> => {
-      const body = await apiRequest<{ package: CateringPackage }>("/api/packages", {
+    async (input: CreatePackageInput): Promise<ApiResult<CateringPackage>> => {
+      const res = await apiRequest<{ package: CateringPackage }>("/api/packages", {
         method: "POST",
+        requireAuth: true,
         body: JSON.stringify(input),
       })
-      if (!body) return null
-      setPackages((prev) => [body.package, ...prev])
-      return body.package
+      if (!res.data) {
+        toast.error("Could not publish package", res.error || "Check all required fields.")
+        return { data: null, error: res.error }
+      }
+      setPackages((prev) => [res.data!.package, ...prev])
+      toast.success("Package Published", `${res.data.package.title} is now saved.`)
+      return { data: res.data.package, error: null }
     },
-    []
+    [toast]
   )
 
   const updatePackage = React.useCallback(
     async (
       packageId: string,
       input: CreatePackageInput
-    ): Promise<CateringPackage | null> => {
-      const body = await apiRequest<{ package: CateringPackage }>(
+    ): Promise<ApiResult<CateringPackage>> => {
+      const res = await apiRequest<{ package: CateringPackage }>(
         `/api/packages/${encodeURIComponent(packageId)}`,
-        { method: "PATCH", body: JSON.stringify(input) }
+        { method: "PATCH", requireAuth: true, body: JSON.stringify(input) }
       )
-      if (!body) return null
+      if (!res.data) {
+        toast.error("Could not update package", res.error || "Check all required fields.")
+        return { data: null, error: res.error }
+      }
       setPackages((prev) =>
-        prev.map((pkg) => (pkg.id === packageId ? body.package : pkg))
+        prev.map((pkg) => (pkg.id === packageId ? res.data!.package : pkg))
       )
-      return body.package
+      toast.success("Package Updated", `${res.data.package.title} changes saved.`)
+      return { data: res.data.package, error: null }
     },
-    []
+    [toast]
   )
 
   const setPackageStatus = React.useCallback(
-    async (packageId: string, status: "active" | "draft") => {
-      const body = await apiRequest<{ package: CateringPackage }>(
+    async (packageId: string, status: "active" | "draft"): Promise<boolean> => {
+      const res = await apiRequest<{ package: CateringPackage }>(
         `/api/packages/${encodeURIComponent(packageId)}`,
-        { method: "PATCH", body: JSON.stringify({ status }) }
+        { method: "PATCH", requireAuth: true, body: JSON.stringify({ status }) }
       )
-      if (body) {
-        setPackages((prev) =>
-          prev.map((pkg) => (pkg.id === packageId ? body.package : pkg))
-        )
+      if (!res.data) {
+        toast.error("Status update failed", res.error || "Please try again.")
+        return false
       }
+      setPackages((prev) =>
+        prev.map((pkg) => (pkg.id === packageId ? res.data!.package : pkg))
+      )
+      toast.success(
+        status === "active" ? "Package Activated" : "Package Hidden",
+        `${res.data.package.title} is now ${status}.`
+      )
+      return true
     },
-    []
+    [toast]
   )
 
-  const deletePackage = React.useCallback(async (packageId: string) => {
-    const body = await apiRequest<{ message: string }>(
-      `/api/packages/${encodeURIComponent(packageId)}`,
-      { method: "DELETE" }
-    )
-    if (body) {
+  const deletePackage = React.useCallback(
+    async (packageId: string): Promise<boolean> => {
+      const res = await apiRequest<{ message: string }>(
+        `/api/packages/${encodeURIComponent(packageId)}`,
+        { method: "DELETE", requireAuth: true }
+      )
+      if (!res.data) {
+        toast.error("Cannot delete package", res.error || "Please try again.")
+        return false
+      }
       setPackages((prev) => prev.filter((pkg) => pkg.id !== packageId))
-    }
-  }, [])
+      toast.success("Package Deleted", "The package has been removed.")
+      return true
+    },
+    [toast]
+  )
 
   const togglePartnerStatus = React.useCallback(
-    async (partnerId: string, status: PartnerBusiness["status"]) => {
-      const body = await apiRequest<{ partner: PartnerBusiness }>(
+    async (
+      partnerId: string,
+      status: PartnerBusiness["status"]
+    ): Promise<boolean> => {
+      const res = await apiRequest<{ partner: PartnerBusiness }>(
         `/api/partners/${encodeURIComponent(partnerId)}/status`,
-        { method: "PATCH", body: JSON.stringify({ status }) }
+        { method: "PATCH", requireAuth: true, body: JSON.stringify({ status }) }
       )
-      if (body) {
-        setPartners((prev) =>
-          prev.map((partner) =>
-            partner.id === partnerId ? body.partner : partner
-          )
-        )
+      if (!res.data) {
+        toast.error("Partner update failed", res.error || "Please try again.")
+        return false
       }
+      setPartners((prev) =>
+        prev.map((partner) =>
+          partner.id === partnerId ? res.data!.partner : partner
+        )
+      )
+      toast.success("Partner Updated", `Status changed to ${status}.`)
+      return true
     },
-    []
+    [toast]
   )
 
   const toggleUserStatus = React.useCallback(
-    async (userId: string) => {
+    async (userId: string): Promise<boolean> => {
       const current = users.find((user) => user.id === userId)
-      if (!current) return
+      if (!current) return false
       const status = current.status === "Active" ? "Suspended" : "Active"
-      const body = await apiRequest<{ user: PlatformUserRecord }>(
+      const res = await apiRequest<{ user: PlatformUserRecord }>(
         `/api/users/${encodeURIComponent(userId)}/status`,
-        { method: "PATCH", body: JSON.stringify({ status }) }
+        { method: "PATCH", requireAuth: true, body: JSON.stringify({ status }) }
       )
-      if (body) {
-        setUsers((prev) =>
-          prev.map((user) => (user.id === userId ? body.user : user))
-        )
+      if (!res.data) {
+        toast.error("User update failed", res.error || "Please try again.")
+        return false
       }
+      setUsers((prev) =>
+        prev.map((user) => (user.id === userId ? res.data!.user : user))
+      )
+      toast.success("User Status Updated", `${current.name} is now ${status}.`)
+      return true
     },
-    [users]
+    [users, toast]
   )
 
   const changeUserRole = React.useCallback(
-    async (userId: string, role: UserRole) => {
-      const body = await apiRequest<{ user: PlatformUserRecord }>(
+    async (userId: string, role: UserRole): Promise<boolean> => {
+      const res = await apiRequest<{ user: PlatformUserRecord }>(
         `/api/users/${encodeURIComponent(userId)}/role`,
-        { method: "PATCH", body: JSON.stringify({ role }) }
+        { method: "PATCH", requireAuth: true, body: JSON.stringify({ role }) }
       )
-      if (body) {
-        setUsers((prev) =>
-          prev.map((user) => (user.id === userId ? body.user : user))
-        )
+      if (!res.data) {
+        toast.error("Role update failed", res.error || "Please try again.")
+        return false
       }
+      setUsers((prev) =>
+        prev.map((user) => (user.id === userId ? res.data!.user : user))
+      )
+      toast.success("Role Updated", `Assigned ${role} role successfully.`)
+      return true
     },
-    []
+    [toast]
   )
 
   const addCategory = React.useCallback(
-    async (name: string, description: string, image?: string) => {
-      const body = await apiRequest<{ category: ServiceCategory }>(
+    async (
+      name: string,
+      description: string,
+      image?: string
+    ): Promise<ApiResult<ServiceCategory>> => {
+      const res = await apiRequest<{ category: ServiceCategory }>(
         "/api/categories",
         {
           method: "POST",
+          requireAuth: true,
           body: JSON.stringify({ name, description, ...(image ? { image } : {}) }),
         }
       )
-      if (body) setCategories((prev) => [...prev, body.category])
+      if (!res.data) {
+        toast.error(
+          "Could not add category",
+          res.error || "Category name (2+ chars) and description (5+ chars) are required."
+        )
+        return { data: null, error: res.error }
+      }
+      setCategories((prev) => [...prev, res.data!.category])
+      toast.success("Category Added", `${res.data.category.name} is now active.`)
+      return { data: res.data.category, error: null }
     },
-    []
+    [toast]
   )
 
   const toggleCategory = React.useCallback(
-    async (categoryId: string) => {
+    async (categoryId: string): Promise<boolean> => {
       const current = categories.find((category) => category.id === categoryId)
-      if (!current) return
-      const body = await apiRequest<{ category: ServiceCategory }>(
+      if (!current) return false
+      const res = await apiRequest<{ category: ServiceCategory }>(
         `/api/categories/${encodeURIComponent(categoryId)}`,
-        { method: "PATCH", body: JSON.stringify({ active: !current.active }) }
+        { method: "PATCH", requireAuth: true, body: JSON.stringify({ active: !current.active }) }
       )
-      if (body) {
-        setCategories((prev) =>
-          prev.map((category) =>
-            category.id === categoryId ? body.category : category
-          )
-        )
+      if (!res.data) {
+        toast.error("Category update failed", res.error || "Please try again.")
+        return false
       }
+      setCategories((prev) =>
+        prev.map((category) =>
+          category.id === categoryId ? res.data!.category : category
+        )
+      )
+      toast.success(
+        "Category Updated",
+        `${current.name} is now ${res.data.category.active ? "Active" : "Paused"}.`
+      )
+      return true
     },
-    [categories]
+    [categories, toast]
   )
 
-  const deleteCategory = React.useCallback(async (categoryId: string) => {
-    const body = await apiRequest<{ message: string }>(
-      `/api/categories/${encodeURIComponent(categoryId)}`,
-      { method: "DELETE" }
-    )
-    if (body) {
+  const deleteCategory = React.useCallback(
+    async (categoryId: string): Promise<boolean> => {
+      const res = await apiRequest<{ message: string }>(
+        `/api/categories/${encodeURIComponent(categoryId)}`,
+        { method: "DELETE", requireAuth: true }
+      )
+      if (!res.data) {
+        toast.error("Could not delete category", res.error || "Please try again.")
+        return false
+      }
       setCategories((prev) =>
         prev.filter((category) => category.id !== categoryId)
       )
-    }
-  }, [])
+      toast.success("Category Deleted", "The service category was removed.")
+      return true
+    },
+    [toast]
+  )
 
   const value = React.useMemo<CaterProDataContextValue>(
     () => ({
       isLoading,
+      loadError,
       packages,
       testimonials,
       bookings,
@@ -416,6 +515,7 @@ export function CaterProDataProvider({
     }),
     [
       isLoading,
+      loadError,
       packages,
       testimonials,
       bookings,

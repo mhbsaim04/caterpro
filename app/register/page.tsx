@@ -29,8 +29,8 @@ function RegisterFormContent() {
       setError("Enter your full name.")
       return
     }
-    if (password.length < 10 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
-      setError("Use at least 10 characters, including a letter and a number.")
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      setError("Use at least 8 characters, including a letter and a number.")
       return
     }
     if (applyForManager && businessName.trim().length < 2) {
@@ -203,11 +203,11 @@ function RegisterFormContent() {
               type="password"
               autoComplete="new-password"
               required
-              minLength={10}
+              minLength={8}
               maxLength={128}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="At least 10 characters, with a letter and number"
+              placeholder="At least 8 characters, with a letter and number"
               className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
             />
           </div>

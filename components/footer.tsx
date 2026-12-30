@@ -108,9 +108,9 @@ export function Footer() {
           <div className="space-y-4 lg:col-span-4">
             <BrandLogo variant="footer" />
             <p className="max-w-sm text-sm leading-relaxed text-slate-300">
-              CaterPro connects event hosts with trusted catering partners on one
-              centralized platform—compare transparent packages, coordinate
-              menus, and manage bookings effortlessly.
+              CaterPro connects event hosts across Bangladesh with trusted
+              catering partners on one centralized platform—compare transparent
+              BDT packages, coordinate menus, and manage bookings effortlessly.
             </p>
             <div className="pt-1">
               <p className="mb-2.5 text-xs font-semibold tracking-wider text-slate-400 uppercase">
@@ -167,24 +167,24 @@ export function Footer() {
               <ul className="space-y-2.5 text-sm text-slate-300">
                 <li className="flex items-start gap-2.5">
                   <MapPin className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <span>420 Culinary Plaza, Suite 300, Austin, TX 78701</span>
+                  <span>House 42, Road 11, Banani, Dhaka 1213, Bangladesh</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Mail className="size-4 shrink-0 text-primary" />
                   <a
-                    href="mailto:hello@caterpro.com"
+                    href="mailto:hello@caterpro.com.bd"
                     className="transition-colors hover:text-white"
                   >
-                    hello@caterpro.com
+                    hello@caterpro.com.bd
                   </a>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Phone className="size-4 shrink-0 text-primary" />
                   <a
-                    href="tel:+15552348910"
+                    href="tel:+8801711000123"
                     className="transition-colors hover:text-white"
                   >
-                    +1 (555) 234-8910
+                    +880 1711-000123
                   </a>
                 </li>
               </ul>

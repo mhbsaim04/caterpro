@@ -27,13 +27,16 @@ import {
 } from "@/components/dashboard-shell"
 import { RoleGuard } from "@/components/role-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
-import type {
-  BookingRecord,
-  CateringPackage,
-  PackageCategory,
-  PartnerBusiness,
-  PlatformUserRecord,
-  ServiceCategory,
+import { apiFetch } from "@/lib/api-client"
+import type { AdminAnalyticsResponse } from "@/lib/analytics"
+import {
+  type BookingRecord,
+  type CateringPackage,
+  CURRENCY_SYMBOL,
+  formatBDT,
+  type PackageCategory,
+  type PlatformUserRecord,
+  type ServiceCategory,
 } from "@/lib/caterpro-data"
 
 interface ManagerApplication {
@@ -49,10 +52,8 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
   const {
     bookings,
     packages,
-    partners,
     users,
     categories,
-    togglePartnerStatus,
     toggleUserStatus,
     changeUserRole,
     setPackageStatus,
@@ -80,10 +81,6 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
   const [bookingCancelTarget, setBookingCancelTarget] =
     React.useState<BookingRecord | null>(null)
 
-  const [partnerDialog, setPartnerDialog] = React.useState<{
-    partner: PartnerBusiness
-    nextStatus: PartnerBusiness["status"]
-  } | null>(null)
   const [userDialog, setUserDialog] = React.useState<PlatformUserRecord | null>(
     null
   )
@@ -91,9 +88,11 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
     React.useState<ServiceCategory | null>(null)
 
   const [newCategoryName, setNewCategoryName] =
-    React.useState<PackageCategory>("Weddings & Galas")
+    React.useState<PackageCategory>("")
   const [newCategoryDesc, setNewCategoryDesc] = React.useState("")
   const [newCategoryImage, setNewCategoryImage] = React.useState("")
+  const [categoryError, setCategoryError] = React.useState("")
+  const [isAddingCategory, setIsAddingCategory] = React.useState(false)
   const [managerApplications, setManagerApplications] = React.useState<
     ManagerApplication[]
   >([])
@@ -130,17 +129,74 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
     }
   }, [])
 
-  const customersCount = users.filter((u) => u.role === "customer").length
-  const managersCount = users.filter((u) => u.role === "manager").length
-  const completedEventsCount = bookings.filter(
-    (b) => b.status === "Completed" || b.status === "Paid"
-  ).length
-  const revenueReceived = bookings
-    .filter((b) => b.paymentStatus === "Paid")
-    .reduce((sum, b) => sum + b.totalAmount, 0)
-  const pendingPaymentsAmount = bookings
-    .filter((b) => b.status === "Completed" && b.paymentStatus === "Unpaid")
-    .reduce((sum, b) => sum + b.totalAmount, 0)
+  const [analytics, setAnalytics] =
+    React.useState<AdminAnalyticsResponse | null>(null)
+
+  React.useEffect(() => {
+    let active = true
+    void (async () => {
+      const res = await apiFetch<AdminAnalyticsResponse>("/api/analytics/admin", {
+        requireAuth: true,
+      })
+      if (active && res.data) {
+        setAnalytics(res.data)
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [bookings.length, packages.length, categories.length, users.length])
+
+  const customersCount = analytics?.summary.totalCustomers ?? users.filter((u) => u.role === "customer").length
+  const managersCount = analytics?.summary.totalManagers ?? users.filter((u) => u.role === "manager").length
+  const completedEventsCount =
+    analytics?.summary.completedEvents ??
+    bookings.filter((b) => b.status === "Completed" || b.status === "Paid").length
+  const revenueReceived =
+    analytics?.summary.totalRevenue ??
+    bookings
+      .filter((b) => b.paymentStatus === "Paid")
+      .reduce((sum, b) => sum + b.totalAmount, 0)
+  const pendingPaymentsAmount =
+    analytics?.summary.pendingPaymentsAmount ??
+    bookings
+      .filter((b) => b.status === "Completed" && b.paymentStatus === "Unpaid")
+      .reduce((sum, b) => sum + b.totalAmount, 0)
+
+  const platformBookingChart = analytics?.monthlyRevenue ?? []
+
+  const categoryBreakdownSlices = React.useMemo(() => {
+    const palette = ["bg-primary", "bg-sky-500", "bg-emerald-500", "bg-amber-500"]
+    const source = analytics?.categoryDistribution
+    if (source) {
+      return source.map((row, idx) => ({
+        label: row.category,
+        count: row.count,
+        colorClass: palette[idx % palette.length],
+      }))
+    }
+    return categories.map((cat, idx) => ({
+      label: cat.name,
+      count: packages.filter((p) => p.category === cat.name).length,
+      colorClass: palette[idx % palette.length],
+    }))
+  }, [analytics, categories, packages])
+
+  const statusBreakdownSlices = React.useMemo(() => {
+    const palette = [
+      "bg-amber-500",
+      "bg-sky-500",
+      "bg-indigo-500",
+      "bg-emerald-500",
+      "bg-primary",
+      "bg-slate-500",
+    ]
+    return (analytics?.statusDistribution ?? []).map((row, idx) => ({
+      label: row.status,
+      count: row.count,
+      colorClass: palette[idx % palette.length],
+    }))
+  }, [analytics])
 
   const filteredUsers = users.filter((u) =>
     `${u.name} ${u.email}`.toLowerCase().includes(userSearch.trim().toLowerCase())
@@ -168,10 +224,31 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
     return true
   })
 
-  const handleAddCategory = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleAddCategory = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!newCategoryDesc.trim()) return
-    addCategory(newCategoryName, newCategoryDesc, newCategoryImage.trim() || undefined)
+    setCategoryError("")
+    const trimmedName = newCategoryName.trim()
+    const trimmedDesc = newCategoryDesc.trim()
+    if (trimmedName.length < 2) {
+      setCategoryError("Category name must be at least 2 characters.")
+      return
+    }
+    if (trimmedDesc.length < 5) {
+      setCategoryError("Category description must be at least 5 characters.")
+      return
+    }
+    setIsAddingCategory(true)
+    const res = await addCategory(
+      trimmedName,
+      trimmedDesc,
+      newCategoryImage.trim() || undefined
+    )
+    setIsAddingCategory(false)
+    if (!res.data) {
+      setCategoryError(res.error || "Unable to add category right now.")
+      return
+    }
+    setNewCategoryName("")
     setNewCategoryDesc("")
     setNewCategoryImage("")
   }
@@ -221,10 +298,12 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
     },
   ]
 
-  const filteredPartners = partners.filter((p) =>
-    `${p.businessName} ${p.ownerName} ${p.city}`
-      .toLowerCase()
-      .includes(searchQuery.toLowerCase())
+  const filteredManagers = users.filter(
+    (u) =>
+      u.role === "manager" &&
+      `${u.name} ${u.email} ${u.businessName ?? ""}`
+        .toLowerCase()
+        .includes(searchQuery.trim().toLowerCase())
   )
 
   const reviewManagerApplication = async (
@@ -278,7 +357,7 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
               { label: "Total Catering Packages", value: `${packages.length}`, detail: `${packages.filter((p) => p.status === "active").length} live across ${categories.filter((c) => c.active).length} active categories`, icon: Package },
               { label: "Total Bookings", value: `${bookings.length}`, detail: "Across all customers and managers", icon: Activity },
               { label: "Total Completed Events", value: `${completedEventsCount}`, detail: "Successfully delivered catering services", icon: CalendarCheck2 },
-              { label: "Total Revenue Received", value: `$${revenueReceived.toLocaleString()}`, detail: "Verified customer payments platform-wide", icon: Wallet },
+              { label: "Total Revenue Received", value: formatBDT(revenueReceived), detail: "Verified customer payments platform-wide", icon: Wallet },
             ].map((stat) => {
               const Icon = stat.icon
               return (
@@ -299,55 +378,171 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="lg:col-span-7">
               <BarChartCard
-                title="Platform Booking Growth"
-                subtitle="Monthly total catering order value processed on CaterPro"
-                valuePrefix="$"
+                title="Platform Monthly Revenue"
+                subtitle="MongoDB aggregated booking value over the past 6 months"
+                valuePrefix={CURRENCY_SYMBOL}
                 barColorClass="bg-brand-navy dark:bg-primary"
-                data={[
-                  { label: "Jul", value: 12400 },
-                  { label: "Aug", value: 16200 },
-                  { label: "Sep", value: 14800 },
-                  { label: "Oct", value: 19300 },
-                  { label: "Nov", value: 22100 },
-                  { label: "Dec", value: 26850 },
-                ]}
+                data={platformBookingChart}
               />
             </div>
             <div className="lg:col-span-5">
               <BreakdownChartCard
-                title="Packages by Service Category"
-                subtitle="Current marketplace catalog distribution"
-                slices={[
-                  {
-                    label: "Weddings & Galas",
-                    count: packages.filter(
-                      (p) => p.category === "Weddings & Galas"
-                    ).length,
-                    colorClass: "bg-primary",
-                  },
-                  {
-                    label: "Corporate Events",
-                    count: packages.filter(
-                      (p) => p.category === "Corporate Events"
-                    ).length,
-                    colorClass: "bg-sky-500",
-                  },
-                  {
-                    label: "Family Gatherings",
-                    count: packages.filter(
-                      (p) => p.category === "Family Gatherings"
-                    ).length,
-                    colorClass: "bg-emerald-500",
-                  },
-                  {
-                    label: "Cocktail & Social",
-                    count: packages.filter(
-                      (p) => p.category === "Cocktail & Social"
-                    ).length,
-                    colorClass: "bg-amber-500",
-                  },
-                ]}
+                title="Booking Status Distribution"
+                subtitle="Aggregated live booking counts across all statuses"
+                slices={statusBreakdownSlices}
               />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Total Bookings per Catering Manager */}
+            <div className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-6">
+              <h3 className="font-heading text-base font-bold text-foreground">
+                Total Bookings by Catering Manager
+              </h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Computed via MongoDB aggregation pipeline
+              </p>
+              {(analytics?.bookingsByManager ?? []).length === 0 ? (
+                <p className="mt-4 text-xs text-muted-foreground">
+                  No bookings recorded yet.
+                </p>
+              ) : (
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full min-w-[420px] text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-border font-semibold text-muted-foreground uppercase">
+                        <th className="py-2 pr-3">Manager / Business</th>
+                        <th className="py-2 pr-3 text-right">Bookings</th>
+                        <th className="py-2 pr-3 text-right">Completed</th>
+                        <th className="py-2 text-right">Paid Revenue</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {(analytics?.bookingsByManager ?? []).map((row) => (
+                        <tr key={row.catererEmail}>
+                          <td className="py-2.5 pr-3">
+                            <p className="font-semibold text-foreground">{row.catererName}</p>
+                            <p className="text-[11px] text-muted-foreground">{row.catererEmail}</p>
+                          </td>
+                          <td className="py-2.5 pr-3 text-right font-mono font-bold text-foreground">
+                            {row.totalBookings}
+                          </td>
+                          <td className="py-2.5 pr-3 text-right font-mono text-muted-foreground">
+                            {row.completedBookings}
+                          </td>
+                          <td className="py-2.5 text-right font-mono font-bold text-primary">
+                            {formatBDT(row.revenueReceived)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Most Popular Packages */}
+            <div className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-6">
+              <h3 className="font-heading text-base font-bold text-foreground">
+                Most Popular Catering Packages
+              </h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Top booked packages ranked by booking volume
+              </p>
+              {(analytics?.popularPackages ?? []).length === 0 ? (
+                <p className="mt-4 text-xs text-muted-foreground">
+                  Popular packages will appear once customers submit bookings.
+                </p>
+              ) : (
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full min-w-[420px] text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-border font-semibold text-muted-foreground uppercase">
+                        <th className="py-2 pr-3">Package</th>
+                        <th className="py-2 pr-3 text-right">Bookings</th>
+                        <th className="py-2 pr-3 text-right">Guests</th>
+                        <th className="py-2 text-right">Total Value</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {(analytics?.popularPackages ?? []).map((pkg) => (
+                        <tr key={pkg.packageId}>
+                          <td className="py-2.5 pr-3">
+                            <Link
+                              href={`/packages/${pkg.packageId}`}
+                              className="font-semibold text-foreground hover:text-primary hover:underline"
+                            >
+                              {pkg.packageTitle}
+                            </Link>
+                            {pkg.catererName && (
+                              <p className="text-[11px] text-muted-foreground">{pkg.catererName}</p>
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-3 text-right font-mono font-bold text-foreground">
+                            {pkg.totalBookings}
+                          </td>
+                          <td className="py-2.5 pr-3 text-right font-mono text-muted-foreground">
+                            {pkg.totalGuests}
+                          </td>
+                          <td className="py-2.5 text-right font-mono font-bold text-primary">
+                            {formatBDT(pkg.totalValue)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <BreakdownChartCard
+                title="Packages by Service Category"
+                subtitle={
+                  categoryBreakdownSlices.length === 0
+                    ? "Add service categories to view distribution"
+                    : "Aggregated catalog distribution"
+                }
+                slices={categoryBreakdownSlices}
+              />
+            </div>
+            <div className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-7">
+              <h3 className="font-heading text-base font-bold text-foreground">
+                Completed Bookings Awaiting Payment ({analytics?.summary.awaitingPaymentCount ?? 0})
+              </h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Pending settlement total: {formatBDT(pendingPaymentsAmount)}
+              </p>
+              {(analytics?.awaitingPayment ?? []).length === 0 ? (
+                <p className="mt-4 text-xs text-muted-foreground">
+                  No completed bookings are awaiting payment right now.
+                </p>
+              ) : (
+                <ul className="mt-4 space-y-2">
+                  {(analytics?.awaitingPayment ?? []).map((booking) => (
+                    <li
+                      key={booking.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/40 px-4 py-2.5 text-xs"
+                    >
+                      <span>
+                        <Link
+                          href={`/bookings/${booking.id}`}
+                          className="font-mono font-bold text-primary hover:underline"
+                        >
+                          {booking.id}
+                        </Link>{" "}
+                        · {booking.customerName} · {booking.catererName} · {booking.eventDate}
+                      </span>
+                      <span className="font-mono font-bold text-foreground">
+                        {formatBDT(booking.totalAmount)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         </div>
@@ -452,138 +647,64 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
               Accounts with the Catering Manager role. Activate or deactivate
               an account to allow or block manager access.
             </p>
-            {users.filter((u) => u.role === "manager").length === 0 ? (
+            {filteredManagers.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">
-                No registered catering managers yet. Approve a manager
+                No registered catering managers match your search. Approve a manager
                 application above to create one.
               </p>
             ) : (
               <div className="mt-3 divide-y divide-border">
-                {users
-                  .filter((u) => u.role === "manager")
-                  .map((manager) => (
-                    <div
-                      key={manager.id}
-                      className="flex flex-col justify-between gap-3 py-3 sm:flex-row sm:items-center"
-                    >
-                      <div>
-                        <p className="font-semibold text-foreground">
-                          {manager.businessName || manager.name}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {manager.name} · {manager.email}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {
-                            packages.filter(
-                              (p) =>
-                                p.catererEmail.toLowerCase() ===
-                                  manager.email.toLowerCase() ||
-                                (!!manager.businessName &&
-                                  p.catererName.toLowerCase() ===
-                                    manager.businessName.toLowerCase())
-                            ).length
-                          }{" "}
-                          packages ·{" "}
-                          {
-                            bookings.filter(
-                              (b) =>
-                                b.catererEmail.toLowerCase() ===
-                                  manager.email.toLowerCase() ||
-                                (!!manager.businessName &&
-                                  b.catererName.toLowerCase() ===
-                                    manager.businessName.toLowerCase())
-                            ).length
-                          }{" "}
-                          bookings · {manager.status}
-                        </p>
-                      </div>
-                      {manager.email !== user?.email && (
-                        <Button
-                          type="button"
-                          variant={manager.status === "Active" ? "destructive" : "outline"}
-                          size="xs"
-                          onClick={() => toggleUserStatus(manager.id)}
-                        >
-                          {manager.status === "Active" ? "Deactivate" : "Activate"}
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-border text-xs font-semibold text-muted-foreground uppercase">
-                  <th className="py-3 pr-4">Business</th>
-                  <th className="py-3 pr-4">Owner</th>
-                  <th className="py-3 pr-4">City</th>
-                  <th className="py-3 pr-4">Status</th>
-                  <th className="py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filteredPartners.map((partner) => (
-                  <tr key={partner.id} className="hover:bg-muted/30">
-                    <td className="py-3.5 pr-4">
+                {filteredManagers.map((manager) => (
+                  <div
+                    key={manager.id}
+                    className="flex flex-col justify-between gap-3 py-3 sm:flex-row sm:items-center"
+                  >
+                    <div>
                       <p className="font-semibold text-foreground">
-                        {partner.businessName}
+                        {manager.businessName || manager.name}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {partner.specialty}
+                        {manager.name} · {manager.email}
                       </p>
-                    </td>
-                    <td className="py-3.5 pr-4 text-xs">
-                      <p className="font-medium text-foreground">
-                        {partner.ownerName}
+                      <p className="text-xs text-muted-foreground">
+                        {
+                          packages.filter(
+                            (p) =>
+                              p.catererEmail.toLowerCase() ===
+                                manager.email.toLowerCase() ||
+                              (!!manager.businessName &&
+                                p.catererName.toLowerCase() ===
+                                  manager.businessName.toLowerCase())
+                          ).length
+                        }{" "}
+                        packages ·{" "}
+                        {
+                          bookings.filter(
+                            (b) =>
+                              b.catererEmail.toLowerCase() ===
+                                manager.email.toLowerCase() ||
+                              (!!manager.businessName &&
+                                b.catererName.toLowerCase() ===
+                                  manager.businessName.toLowerCase())
+                          ).length
+                        }{" "}
+                        bookings · {manager.status}
                       </p>
-                      <p className="text-muted-foreground">{partner.email}</p>
-                    </td>
-                    <td className="py-3.5 pr-4 text-xs text-foreground">
-                      {partner.city}
-                    </td>
-                    <td className="py-3.5 pr-4">
-                      <span className="inline-flex rounded-lg bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
-                        {partner.status}
-                      </span>
-                    </td>
-                    <td className="py-3.5 text-right">
-                      {partner.status !== "Approved" ? (
-                        <Button
-                          type="button"
-                          size="xs"
-                          onClick={() =>
-                            setPartnerDialog({
-                              partner,
-                              nextStatus: "Approved",
-                            })
-                          }
-                        >
-                          Approve
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="xs"
-                          onClick={() =>
-                            setPartnerDialog({
-                              partner,
-                              nextStatus: "Suspended",
-                            })
-                          }
-                        >
-                          Suspend
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
+                    </div>
+                    {manager.email !== user?.email && (
+                      <Button
+                        type="button"
+                        variant={manager.status === "Active" ? "destructive" : "outline"}
+                        size="xs"
+                        onClick={() => toggleUserStatus(manager.id)}
+                      >
+                        {manager.status === "Active" ? "Deactivate" : "Activate"}
+                      </Button>
+                    )}
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -664,8 +785,10 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
                       )}
                     </td>
                     <td className="py-3.5 pr-4">
-                      {u.email === user?.email ? (
-                        <span className="text-xs font-semibold capitalize">{u.role} (you)</span>
+                      {u.email === user?.email || u.role === "admin" ? (
+                        <span className="text-xs font-semibold capitalize">
+                          {u.role} {u.email === user?.email ? "(you)" : "(protected)"}
+                        </span>
                       ) : (
                         <select
                           value={u.role}
@@ -677,7 +800,6 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
                         >
                           <option value="customer">Customer</option>
                           <option value="manager">Catering Manager</option>
-                          <option value="admin">Admin</option>
                         </select>
                       )}
                     </td>
@@ -699,7 +821,7 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
                         >
                           View
                         </Button>
-                        {u.email !== user?.email && (
+                        {u.email !== user?.email && u.role !== "admin" && (
                           <Button
                             type="button"
                             variant={
@@ -793,7 +915,7 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
                     </td>
                     <td className="py-3.5 pr-4 text-xs font-medium text-foreground">{pkg.category}</td>
                     <td className="py-3.5 pr-4 font-mono text-xs font-bold text-foreground">
-                      ${pkg.pricePerGuest}
+                      {formatBDT(pkg.pricePerGuest)}
                     </td>
                     <td className="py-3.5 pr-4 text-xs text-foreground">{pkg.minGuests}</td>
                     <td className="py-3.5 pr-4">
@@ -853,54 +975,68 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
         <div className="space-y-6">
           <form
             onSubmit={handleAddCategory}
-            className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-6 shadow-sm sm:flex-row sm:items-end"
+            noValidate
+            className="space-y-3 rounded-2xl border border-border bg-card p-6 shadow-sm"
           >
-            <div className="flex-1 space-y-1.5">
-              <label className="text-xs font-semibold text-foreground uppercase">
-                Category Name
-              </label>
-              <select
-                value={newCategoryName}
-                onChange={(e) =>
-                  setNewCategoryName(e.target.value as PackageCategory)
-                }
-                className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
-              >
-                <option>Weddings &amp; Galas</option>
-                <option>Corporate Events</option>
-                <option>Family Gatherings</option>
-                <option>Cocktail &amp; Social</option>
-              </select>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex-1 space-y-1.5">
+                <label className="text-xs font-semibold text-foreground uppercase">
+                  Category Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  value={newCategoryName}
+                  onChange={(e) => {
+                    setNewCategoryName(e.target.value)
+                    if (categoryError) setCategoryError("")
+                  }}
+                  placeholder="e.g. Wedding & Holud, Corporate Events"
+                  className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm"
+                />
+              </div>
+              <div className="flex-[2] space-y-1.5">
+                <label className="text-xs font-semibold text-foreground uppercase">
+                  Category Description
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={5}
+                  maxLength={300}
+                  value={newCategoryDesc}
+                  onChange={(e) => {
+                    setNewCategoryDesc(e.target.value)
+                    if (categoryError) setCategoryError("")
+                  }}
+                  placeholder="Describe event types covered (min 5 characters)..."
+                  className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm"
+                />
+              </div>
+              <div className="flex-1 space-y-1.5">
+                <label className="text-xs font-semibold text-foreground uppercase">
+                  Image URL (optional)
+                </label>
+                <input
+                  type="url"
+                  value={newCategoryImage}
+                  onChange={(e) => setNewCategoryImage(e.target.value)}
+                  placeholder="/images/pkg-family.jpg"
+                  className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm"
+                />
+              </div>
+              <Button type="submit" size="lg" disabled={isAddingCategory}>
+                <Plus className="size-4" />
+                {isAddingCategory ? "Adding..." : "Add Category"}
+              </Button>
             </div>
-            <div className="flex-[2] space-y-1.5">
-              <label className="text-xs font-semibold text-foreground uppercase">
-                Category Description
-              </label>
-              <input
-                type="text"
-                required
-                value={newCategoryDesc}
-                onChange={(e) => setNewCategoryDesc(e.target.value)}
-                placeholder="Describe event types covered..."
-                className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm"
-              />
-            </div>
-            <div className="flex-1 space-y-1.5">
-              <label className="text-xs font-semibold text-foreground uppercase">
-                Image URL (optional)
-              </label>
-              <input
-                type="url"
-                value={newCategoryImage}
-                onChange={(e) => setNewCategoryImage(e.target.value)}
-                placeholder="/images/pkg-family.jpg"
-                className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm"
-              />
-            </div>
-            <Button type="submit" size="lg">
-              <Plus className="size-4" />
-              Add Category
-            </Button>
+            {categoryError && (
+              <p role="alert" className="text-sm font-medium text-destructive">
+                {categoryError}
+              </p>
+            )}
           </form>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1066,7 +1202,7 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
                       </span>
                     </td>
                     <td className="py-3.5 pr-4 font-mono font-bold text-foreground">
-                      ${b.totalAmount.toLocaleString()}
+                      {formatBDT(b.totalAmount)}
                     </td>
                     <td className="py-3.5 pr-4">
                       <span className="inline-flex rounded-lg bg-secondary px-2.5 py-1 text-xs font-semibold">
@@ -1110,7 +1246,7 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
             <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
               <p className="text-xs font-semibold text-muted-foreground uppercase">Total Platform Revenue</p>
               <p className="mt-2 font-mono text-2xl font-extrabold text-foreground">
-                ${revenueReceived.toLocaleString()}
+                {formatBDT(revenueReceived)}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">From successful customer payments</p>
             </div>
@@ -1124,7 +1260,7 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
             <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
               <p className="text-xs font-semibold text-muted-foreground uppercase">Pending Payments</p>
               <p className="mt-2 font-mono text-2xl font-extrabold text-foreground">
-                ${pendingPaymentsAmount.toLocaleString()}
+                {formatBDT(pendingPaymentsAmount)}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 {bookings.filter((b) => b.status === "Completed" && b.paymentStatus === "Unpaid").length} completed
@@ -1196,7 +1332,7 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
                             </span>
                           </td>
                           <td className="py-3 text-right font-mono text-xs font-bold text-foreground">
-                            ${booking.totalAmount.toLocaleString()}
+                            {formatBDT(booking.totalAmount)}
                           </td>
                         </tr>
                       ))}
@@ -1228,7 +1364,7 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
                         · {booking.customerName} · {booking.catererName} · {booking.eventDate}
                       </span>
                       <span className="font-mono font-bold text-foreground">
-                        ${booking.totalAmount.toLocaleString()} pending
+                        {formatBDT(booking.totalAmount)} pending
                       </span>
                     </li>
                   ))}
@@ -1237,33 +1373,6 @@ function AdminDashboardContent({ initialTab = "overview" }: { initialTab?: strin
           </div>
         </div>
       )}
-
-      <ConfirmDialog
-        open={partnerDialog !== null}
-        title={
-          partnerDialog?.nextStatus === "Approved"
-            ? "Approve Catering Partner?"
-            : "Suspend Catering Partner?"
-        }
-        description={
-          partnerDialog
-            ? `Update ${partnerDialog.partner.businessName} status to ${partnerDialog.nextStatus}?`
-            : ""
-        }
-        variant={
-          partnerDialog?.nextStatus === "Approved" ? "default" : "destructive"
-        }
-        onCancel={() => setPartnerDialog(null)}
-        onConfirm={() => {
-          if (partnerDialog) {
-            togglePartnerStatus(
-              partnerDialog.partner.id,
-              partnerDialog.nextStatus
-            )
-          }
-          setPartnerDialog(null)
-        }}
-      />
 
       <ConfirmDialog
         open={userDialog !== null}

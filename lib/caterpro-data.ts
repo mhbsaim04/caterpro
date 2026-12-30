@@ -1,10 +1,13 @@
 import type { UserRole } from "@/components/auth-provider"
 
-export type PackageCategory =
-  | "Weddings & Galas"
-  | "Corporate Events"
-  | "Family Gatherings"
-  | "Cocktail & Social"
+export const CURRENCY_SYMBOL = "৳"
+
+export function formatBDT(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0
+  return `${CURRENCY_SYMBOL}${safe.toLocaleString("en-BD")}`
+}
+
+export type PackageCategory = string
 
 export interface MenuItemDetail {
   name: string

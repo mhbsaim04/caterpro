@@ -1,5 +1,6 @@
 import { mongodbAdapter } from "@better-auth/mongo-adapter"
 import { betterAuth } from "better-auth"
+import { jwt } from "better-auth/plugins"
 import { ObjectId, type Document } from "mongodb"
 
 import { database } from "@/lib/mongodb"
@@ -10,6 +11,17 @@ function requiredEnv(name: string): string {
     throw new Error(`${name} must be configured to use authentication`)
   }
   return value
+}
+
+export function getConfiguredAdminEmails(): string[] {
+  return [process.env.ADMIN_EMAIL1, process.env.ADMIN_EMAIL2]
+    .filter((value): value is string => Boolean(value && value.trim()))
+    .map((value) => value.trim().toLowerCase())
+}
+
+export function isConfiguredAdminEmail(email: string | null | undefined): boolean {
+  if (!email) return false
+  return getConfiguredAdminEmails().includes(email.trim().toLowerCase())
 }
 
 export { database }
@@ -33,9 +45,26 @@ export const auth = betterAuth({
   database: mongodbAdapter(database),
   emailAndPassword: {
     enabled: true,
-    minPasswordLength: 10,
+    minPasswordLength: 8,
     maxPasswordLength: 128,
   },
+  plugins: [
+    jwt({
+      jwt: {
+        issuer: trustedOrigin,
+        audience: trustedOrigin,
+        expirationTime: "1h",
+        definePayload: ({ user }) => ({
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role ?? "customer",
+          businessName: user.businessName ?? undefined,
+          suspended: Boolean(user.suspended),
+        }),
+      },
+    }),
+  ],
   ...(googleClientId && googleClientSecret
     ? {
         socialProviders: {
@@ -46,6 +75,23 @@ export const auth = betterAuth({
         },
       }
     : {}),
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => {
+          const email = String(user.email || "").trim().toLowerCase()
+          const isAdmin = isConfiguredAdminEmail(email)
+          return {
+            data: {
+              ...user,
+              role: isAdmin ? "admin" : "customer",
+              ...(isAdmin ? { emailVerified: true } : {}),
+            },
+          }
+        },
+      },
+    },
+  },
   user: {
     additionalFields: {
       role: {

@@ -6,6 +6,7 @@ import { CaterProDataProvider } from "@/components/caterpro-data-provider"
 import { Footer } from "@/components/footer"
 import { Navbar } from "@/components/navbar"
 import { ThemeProvider } from "@/components/theme-provider"
+import { ToastProvider } from "@/components/toast-provider"
 import { cn } from "@/lib/utils"
 
 import "./globals.css"
@@ -49,13 +50,15 @@ export default function RootLayout({
     >
       <body className="flex min-h-svh flex-col bg-background text-foreground">
         <ThemeProvider>
-          <AuthProvider>
-            <CaterProDataProvider>
-              <Navbar />
-              <main className="flex-1">{children}</main>
-              <Footer />
-            </CaterProDataProvider>
-          </AuthProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <CaterProDataProvider>
+                <Navbar />
+                <main className="flex-1">{children}</main>
+                <Footer />
+              </CaterProDataProvider>
+            </AuthProvider>
+          </ToastProvider>
         </ThemeProvider>
       </body>
     </html>

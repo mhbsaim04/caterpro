@@ -31,10 +31,14 @@ import {
 import { RoleGuard } from "@/components/role-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { authClient } from "@/lib/auth-client"
-import type {
-  BookingRecord,
-  CateringPackage,
-  PackageCategory,
+import { apiFetch } from "@/lib/api-client"
+import type { ManagerAnalyticsResponse } from "@/lib/analytics"
+import {
+  type BookingRecord,
+  type CateringPackage,
+  CURRENCY_SYMBOL,
+  formatBDT,
+  type PackageCategory,
 } from "@/lib/caterpro-data"
 
 const FOOD_CATEGORIES = ["Appetizer", "Main Course", "Dessert", "Beverage", "Other"] as const
@@ -104,7 +108,7 @@ function MenuRowsEditor({
             type="text"
             value={row.name}
             onChange={(e) => updateRow(index, { name: e.target.value })}
-            placeholder="Item name (e.g. Herb-Crusted Beef Tenderloin)"
+            placeholder="Item name (e.g. Old Dhaka Mutton Kacchi Biryani)"
             aria-label={`Menu item ${index + 1} name`}
             className={`${inputClass} sm:col-span-4`}
           />
@@ -165,12 +169,18 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
   const {
     bookings,
     packages,
+    categories,
     updateBookingStatus,
     createPackage,
     updatePackage,
     setPackageStatus,
     deletePackage,
   } = useCaterProData()
+
+  const activeCategories = React.useMemo(
+    () => categories.filter((c) => c.active),
+    [categories]
+  )
 
   const [activeTab, setActiveTab] = React.useState(initialTab)
   const [searchQuery, setSearchQuery] = React.useState("")
@@ -184,26 +194,27 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
 
   const [showCreatePackage, setShowCreatePackage] = React.useState(false)
   const [pkgTitle, setPkgTitle] = React.useState("")
-  const [pkgCategory, setPkgCategory] =
-    React.useState<PackageCategory>("Weddings & Galas")
-  const [pkgPrice, setPkgPrice] = React.useState(38)
-  const [pkgFee, setPkgFee] = React.useState(220)
+  const [pkgCategory, setPkgCategory] = React.useState<PackageCategory>("")
+  const [pkgCity, setPkgCity] = React.useState("Dhaka")
+  const [pkgPrice, setPkgPrice] = React.useState(650)
+  const [pkgFee, setPkgFee] = React.useState(5000)
   const [pkgMin, setPkgMin] = React.useState(30)
-  const [pkgMax, setPkgMax] = React.useState(200)
+  const [pkgMax, setPkgMax] = React.useState(300)
   const [pkgShort, setPkgShort] = React.useState("")
   const [pkgImage, setPkgImage] = React.useState("")
   const [pkgStatus, setPkgStatus] = React.useState<"active" | "draft">("active")
+  const [pkgError, setPkgError] = React.useState("")
   const [menuRows, setMenuRows] = React.useState<MenuRow[]>([blankMenuRow()])
 
   const [editingPackage, setEditingPackage] =
     React.useState<CateringPackage | null>(null)
   const [editTitle, setEditTitle] = React.useState("")
-  const [editCategory, setEditCategory] =
-    React.useState<PackageCategory>("Weddings & Galas")
-  const [editPrice, setEditPrice] = React.useState(38)
-  const [editFee, setEditFee] = React.useState(220)
+  const [editCategory, setEditCategory] = React.useState<PackageCategory>("")
+  const [editCity, setEditCity] = React.useState("Dhaka")
+  const [editPrice, setEditPrice] = React.useState(650)
+  const [editFee, setEditFee] = React.useState(5000)
   const [editMin, setEditMin] = React.useState(30)
-  const [editMax, setEditMax] = React.useState(200)
+  const [editMax, setEditMax] = React.useState(300)
   const [editShort, setEditShort] = React.useState("")
   const [editImage, setEditImage] = React.useState("")
   const [editStatus, setEditStatus] = React.useState<"active" | "draft">("active")
@@ -283,9 +294,36 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
   const pendingPaymentsAmount = managerBookings
     .filter((b) => b.status === "Completed" && b.paymentStatus === "Unpaid")
     .reduce((sum, b) => sum + b.totalAmount, 0)
+  const [analytics, setAnalytics] =
+    React.useState<ManagerAnalyticsResponse | null>(null)
+
+  React.useEffect(() => {
+    let active = true
+    void (async () => {
+      const res = await apiFetch<ManagerAnalyticsResponse>("/api/analytics/manager", {
+        requireAuth: true,
+      })
+      if (active && res.data) {
+        setAnalytics(res.data)
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [managerBookings.length, managerPackages.length])
+
   const eventBookings = managerBookings.filter((b) =>
     ["Confirmed", "Preparing", "In Progress", "Completed", "Paid"].includes(b.status)
   )
+  const revenueChartData = analytics?.monthlyRevenue ?? []
+  const statusSlices = React.useMemo(() => {
+    const palette = ["bg-amber-500", "bg-sky-500", "bg-indigo-500", "bg-emerald-500", "bg-primary"]
+    return (analytics?.statusDistribution ?? []).map((row, idx) => ({
+      label: row.status,
+      count: row.count,
+      colorClass: palette[idx % palette.length],
+    }))
+  }, [analytics])
 
   const cleanMenuRows = (rows: MenuRow[]) =>
     rows
@@ -332,6 +370,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
     setEditingPackage(pkg)
     setEditTitle(pkg.title)
     setEditCategory(pkg.category)
+    setEditCity(pkg.catererCity || "Dhaka")
     setEditPrice(pkg.pricePerGuest)
     setEditFee(pkg.serviceFee)
     setEditMin(pkg.minGuests)
@@ -344,48 +383,82 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
 
   const handleUpdatePackage = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!editingPackage || !editTitle.trim()) return
-    await updatePackage(editingPackage.id, {
+    if (!editingPackage) return
+    const items = cleanMenuRows(editMenuRows)
+    if (editTitle.trim().length < 3 || editShort.trim().length < 10 || items.length < 1) {
+      setPkgError("Provide a title (3+ chars), description (10+ chars), and at least 1 menu item.")
+      return
+    }
+    setPkgError("")
+    const selectedCategory = editCategory || activeCategories[0]?.name || editingPackage.category
+    const res = await updatePackage(editingPackage.id, {
       title: editTitle.trim(),
-      category: editCategory,
+      category: selectedCategory,
       catererName: editingPackage.catererName,
       catererEmail: editingPackage.catererEmail,
-      catererCity: editingPackage.catererCity,
+      catererCity: editCity.trim() || editingPackage.catererCity || "Dhaka",
       pricePerGuest: editPrice,
       serviceFee: editFee,
       minGuests: editMin,
       maxGuests: editMax,
       shortDescription: editShort.trim(),
-      description: editingPackage.description,
-      menuItems: cleanMenuRows(editMenuRows),
+      description: editShort.trim(),
+      menuItems: items,
       inclusions: editingPackage.inclusions,
       image: editImage.trim() || editingPackage.image,
       status: editStatus,
     })
+    if (!res.data) {
+      setPkgError(res.error || "Unable to save package changes.")
+      return
+    }
     setEditingPackage(null)
   }
 
   const handleCreatePackage = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!pkgTitle.trim() || !user) return
+    setPkgError("")
+    if (!user) return
+    const selectedCategory = pkgCategory || activeCategories[0]?.name || ""
+    const items = cleanMenuRows(menuRows)
+    if (pkgTitle.trim().length < 3) {
+      setPkgError("Package title must be at least 3 characters.")
+      return
+    }
+    if (!selectedCategory) {
+      setPkgError("An administrator must create at least one active service category first.")
+      return
+    }
+    if (!Number.isFinite(pkgPrice) || pkgPrice <= 0 || !Number.isFinite(pkgFee) || pkgFee < 0) {
+      setPkgError("Enter a positive per-guest price and a non-negative service fee.")
+      return
+    }
+    if (!Number.isInteger(pkgMin) || !Number.isInteger(pkgMax) || pkgMin < 1 || pkgMax < pkgMin) {
+      setPkgError("Maximum guests must be a whole number greater than or equal to minimum guests.")
+      return
+    }
+    if (pkgShort.trim().length < 10) {
+      setPkgError("Please provide a short package description (at least 10 characters).")
+      return
+    }
+    if (items.length < 1) {
+      setPkgError("Add at least 1 menu item to publish this package.")
+      return
+    }
 
-    await createPackage({
-      title: pkgTitle,
-      category: pkgCategory,
+    const res = await createPackage({
+      title: pkgTitle.trim(),
+      category: selectedCategory,
       catererName: user.businessName || user.name,
       catererEmail: user.email,
-      catererCity: "Austin, TX",
+      catererCity: pkgCity.trim() || user.address || "Dhaka",
       pricePerGuest: pkgPrice,
       serviceFee: pkgFee,
       minGuests: pkgMin,
       maxGuests: pkgMax,
-      shortDescription:
-        pkgShort.trim() ||
-        "Customized full-service catering package with dedicated culinary staff.",
-      description:
-        pkgShort.trim() ||
-        "Customized full-service catering package with dedicated culinary staff.",
-      menuItems: cleanMenuRows(menuRows),
+      shortDescription: pkgShort.trim(),
+      description: pkgShort.trim(),
+      menuItems: items,
       inclusions: [
         "Uniformed hospitality team",
         "Buffet & dining setup",
@@ -394,6 +467,11 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
       ...(pkgImage.trim() ? { image: pkgImage.trim() } : {}),
       status: pkgStatus,
     })
+
+    if (!res.data) {
+      setPkgError(res.error || "Could not publish package. Please verify all fields.")
+      return
+    }
 
     setPkgTitle("")
     setPkgShort("")
@@ -470,8 +548,8 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                   { label: "Total Booking Requests", value: `${managerBookings.length}`, detail: `${pendingCount} awaiting your response`, icon: ClipboardList },
                   { label: "Confirmed Bookings", value: `${confirmedCount}`, detail: "Confirmed, preparing & in-progress events", icon: CalendarCheck2 },
                   { label: "Completed Events", value: `${completedCount}`, detail: "Successfully delivered catering services", icon: CheckCircle2 },
-                  { label: "Total Revenue Received", value: `$${revenueReceived.toLocaleString()}`, detail: `${successfulTransactions} successful transaction${successfulTransactions === 1 ? "" : "s"}`, icon: DollarSign },
-                  { label: "Completed Awaiting Payment", value: `${awaitingPaymentCount}`, detail: `$${pendingPaymentsAmount.toLocaleString()} pending from customers`, icon: Wallet },
+                  { label: "Total Revenue Received", value: formatBDT(revenueReceived), detail: `${successfulTransactions} successful transaction${successfulTransactions === 1 ? "" : "s"}`, icon: DollarSign },
+                  { label: "Completed Awaiting Payment", value: `${awaitingPaymentCount}`, detail: `${formatBDT(pendingPaymentsAmount)} pending from customers`, icon: Wallet },
                 ].map((stat) => {
                   const Icon = stat.icon
                   return (
@@ -493,45 +571,60 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                 <div className="lg:col-span-7">
                   <BarChartCard
                     title="Monthly Catering Revenue"
-                    subtitle="Completed & confirmed booking value across the past 6 months"
-                    valuePrefix="$"
-                    data={[
-                      { label: "Jul", value: 4200 },
-                      { label: "Aug", value: 6150 },
-                      { label: "Sep", value: 5400 },
-                      { label: "Oct", value: 7800 },
-                      { label: "Nov", value: 6900 },
-                      { label: "Dec", value: 9450 },
-                    ]}
+                    subtitle="Completed & paid booking value across the past 6 months"
+                    valuePrefix={CURRENCY_SYMBOL}
+                    data={revenueChartData}
                   />
                 </div>
                 <div className="lg:col-span-5">
                   <BreakdownChartCard
-                    title="Orders by Workflow Stage"
-                    subtitle="Real-time status distribution for your kitchen"
-                    slices={[
-                      {
-                        label: "Pending Review",
-                        count: pendingCount,
-                        colorClass: "bg-amber-500",
-                      },
-                      {
-                        label: "Confirmed / Preparing",
-                        count: confirmedCount,
-                        colorClass: "bg-sky-500",
-                      },
-                      {
-                        label: "Completed / Paid",
-                        count: managerBookings.filter(
-                          (b) =>
-                            b.status === "Completed" || b.status === "Paid"
-                        ).length,
-                        colorClass: "bg-emerald-500",
-                      },
-                    ]}
+                    title="Booking Status Distribution"
+                    subtitle="Aggregated live counts for your kitchen"
+                    slices={statusSlices}
                   />
                 </div>
               </div>
+
+              {(analytics?.popularPackages ?? []).length > 0 && (
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+                  <h3 className="font-heading text-base font-bold text-foreground">
+                    Your Most Popular Packages
+                  </h3>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Ranked by total bookings via MongoDB aggregation
+                  </p>
+                  <div className="mt-4 overflow-x-auto">
+                    <table className="w-full min-w-[460px] text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-border font-semibold text-muted-foreground uppercase">
+                          <th className="py-2 pr-3">Package</th>
+                          <th className="py-2 pr-3 text-right">Bookings</th>
+                          <th className="py-2 pr-3 text-right">Guests</th>
+                          <th className="py-2 text-right">Total Value</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {(analytics?.popularPackages ?? []).map((pkg) => (
+                          <tr key={pkg.packageId}>
+                            <td className="py-2.5 pr-3 font-semibold text-foreground">
+                              {pkg.packageTitle}
+                            </td>
+                            <td className="py-2.5 pr-3 text-right font-mono font-bold text-foreground">
+                              {pkg.totalBookings}
+                            </td>
+                            <td className="py-2.5 pr-3 text-right font-mono text-muted-foreground">
+                              {pkg.totalGuests}
+                            </td>
+                            <td className="py-2.5 text-right font-mono font-bold text-primary">
+                              {formatBDT(pkg.totalValue)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
               {/* Payment & Revenue Overview */}
               <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
@@ -544,7 +637,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                       Total Revenue Received
                     </p>
                     <p className="mt-1 font-mono text-xl font-extrabold text-foreground">
-                      ${revenueReceived.toLocaleString()}
+                      {formatBDT(revenueReceived)}
                     </p>
                   </div>
                   <div className="rounded-xl bg-muted/40 p-4">
@@ -560,7 +653,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                       Pending Payments
                     </p>
                     <p className="mt-1 font-mono text-xl font-extrabold text-foreground">
-                      ${pendingPaymentsAmount.toLocaleString()}
+                      {formatBDT(pendingPaymentsAmount)}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {awaitingPaymentCount} completed event
@@ -653,7 +746,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                           </span>
                         </td>
                         <td className="py-3.5 pr-4 font-mono font-bold text-foreground">
-                          ${booking.totalAmount.toLocaleString()}
+                          {formatBDT(booking.totalAmount)}
                         </td>
                         <td className="py-3.5 pr-4">
                           <span className="inline-flex rounded-lg bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
@@ -773,24 +866,38 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                   className="h-10 rounded-xl border border-input bg-background px-3.5 text-sm"
                 />
                 <select
-                  value={pkgCategory}
+                  value={pkgCategory || activeCategories[0]?.name || ""}
                   onChange={(e) =>
                     setPkgCategory(e.target.value as PackageCategory)
                   }
+                  required
                   className="h-10 rounded-xl border border-input bg-background px-3.5 text-sm"
                 >
-                  <option>Weddings &amp; Galas</option>
-                  <option>Corporate Events</option>
-                  <option>Family Gatherings</option>
-                  <option>Cocktail &amp; Social</option>
+                  {activeCategories.length === 0 ? (
+                    <option value="">No active categories yet</option>
+                  ) : (
+                    activeCategories.map((cat) => (
+                      <option key={cat.id} value={cat.name}>
+                        {cat.name}
+                      </option>
+                    ))
+                  )}
                 </select>
+                <input
+                  type="text"
+                  required
+                  value={pkgCity}
+                  onChange={(e) => setPkgCity(e.target.value)}
+                  placeholder="City / District (e.g. Dhaka)"
+                  className="h-10 rounded-xl border border-input bg-background px-3.5 text-sm"
+                />
                 <input
                   type="number"
                   required
                   min={10}
                   value={pkgPrice}
                   onChange={(e) => setPkgPrice(Number(e.target.value))}
-                  placeholder="Price per guest ($)"
+                  placeholder="Price per guest (৳ BDT)"
                   className="h-10 rounded-xl border border-input bg-background px-3.5 font-mono text-sm"
                 />
                 <input
@@ -799,7 +906,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                   min={0}
                   value={pkgFee}
                   onChange={(e) => setPkgFee(Number(e.target.value))}
-                  placeholder="Service Fee ($)"
+                  placeholder="Service Fee (৳ BDT)"
                   className="h-10 rounded-xl border border-input bg-background px-3.5 font-mono text-sm"
                 />
                 <input
@@ -851,8 +958,15 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
               <div className="mt-4">
                 <MenuRowsEditor rows={menuRows} onChange={setMenuRows} />
               </div>
+              {pkgError && (
+                <p role="alert" className="mt-3 text-sm font-medium text-destructive">
+                  {pkgError}
+                </p>
+              )}
               <div className="mt-4">
-                <Button type="submit">Publish Package</Button>
+                <Button type="submit" disabled={activeCategories.length === 0}>
+                  Publish Package
+                </Button>
               </div>
             </form>
           )}
@@ -892,18 +1006,31 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                   aria-label="Package category"
                   className="h-10 rounded-xl border border-input bg-background px-3.5 text-sm"
                 >
-                  <option>Weddings &amp; Galas</option>
-                  <option>Corporate Events</option>
-                  <option>Family Gatherings</option>
-                  <option>Cocktail &amp; Social</option>
+                  {activeCategories.map((cat) => (
+                    <option key={cat.id} value={cat.name}>
+                      {cat.name}
+                    </option>
+                  ))}
+                  {!activeCategories.some((c) => c.name === editCategory) && editCategory && (
+                    <option value={editCategory}>{editCategory}</option>
+                  )}
                 </select>
+                <input
+                  type="text"
+                  required
+                  value={editCity}
+                  onChange={(e) => setEditCity(e.target.value)}
+                  placeholder="City / District"
+                  aria-label="City or district"
+                  className="h-10 rounded-xl border border-input bg-background px-3.5 text-sm"
+                />
                 <input
                   type="number"
                   required
                   min={1}
                   value={editPrice}
                   onChange={(e) => setEditPrice(Number(e.target.value))}
-                  placeholder="Price per guest ($)"
+                  placeholder="Price per guest (৳ BDT)"
                   aria-label="Price per guest"
                   className="h-10 rounded-xl border border-input bg-background px-3.5 font-mono text-sm"
                 />
@@ -913,7 +1040,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                   min={0}
                   value={editFee}
                   onChange={(e) => setEditFee(Number(e.target.value))}
-                  placeholder="Service fee ($)"
+                  placeholder="Service fee (৳ BDT)"
                   aria-label="Service fee"
                   className="h-10 rounded-xl border border-input bg-background px-3.5 font-mono text-sm"
                 />
@@ -1042,7 +1169,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                     <span className="font-mono text-sm font-bold text-foreground">
-                      ${pkg.pricePerGuest}
+                      {formatBDT(pkg.pricePerGuest)}
                       <span className="text-xs font-normal text-muted-foreground">/guest</span>
                     </span>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -1150,7 +1277,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                         </td>
                         <td className="py-3 pr-4 text-xs text-foreground">{booking.eventLocation}</td>
                         <td className="py-3 pr-4 font-mono text-xs font-bold text-foreground">
-                          ${booking.totalAmount.toLocaleString()}
+                          {formatBDT(booking.totalAmount)}
                         </td>
                         <td className="py-3 pr-4">
                           <span className="inline-flex rounded-lg bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
@@ -1204,7 +1331,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                 Total Revenue Received
               </p>
               <p className="mt-2 font-mono text-2xl font-extrabold text-foreground">
-                ${revenueReceived.toLocaleString()}
+                {formatBDT(revenueReceived)}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 {successfulTransactions} successful transaction
@@ -1216,7 +1343,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                 Pending Payments
               </p>
               <p className="mt-2 font-mono text-2xl font-extrabold text-foreground">
-                ${pendingPaymentsAmount.toLocaleString()}
+                {formatBDT(pendingPaymentsAmount)}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 From completed events awaiting customer payment
@@ -1290,7 +1417,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                             </span>
                           </td>
                           <td className="py-3 text-right font-mono text-xs font-bold text-foreground">
-                            ${booking.totalAmount.toLocaleString()}
+                            {formatBDT(booking.totalAmount)}
                           </td>
                         </tr>
                       ))}
@@ -1327,7 +1454,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="mgr-phone" className="text-sm font-medium text-foreground">Contact Number</label>
-                <input id="mgr-phone" type="tel" maxLength={30} value={profilePhone} onChange={(e) => setProfilePhone(e.target.value)} placeholder="+1 555 000 1234" className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none" />
+                <input id="mgr-phone" type="tel" maxLength={30} value={profilePhone} onChange={(e) => setProfilePhone(e.target.value)} placeholder="+880 17XX-XXXXXX" className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none" />
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="mgr-image" className="text-sm font-medium text-foreground">Business / Profile Image URL</label>
@@ -1342,7 +1469,7 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
 
             <div className="space-y-1.5">
               <label htmlFor="mgr-address" className="text-sm font-medium text-foreground">Business Address</label>
-              <textarea id="mgr-address" rows={2} maxLength={300} value={profileAddress} onChange={(e) => setProfileAddress(e.target.value)} placeholder="Street, city, ZIP" className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none" />
+              <textarea id="mgr-address" rows={2} maxLength={300} value={profileAddress} onChange={(e) => setProfileAddress(e.target.value)} placeholder="House, Road, Area, District (e.g. Banani, Dhaka 1213)" className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none" />
             </div>
 
             {profileError && (

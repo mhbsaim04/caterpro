@@ -36,49 +36,25 @@ const HERO_HIGHLIGHTS = [
   {
     icon: ShieldCheck,
     label: "Transparent Fixed Pricing",
-    detail: "Compare curated menus and per-guest rates upfront.",
+    detail: "Compare curated menus and per-guest rates in BDT upfront.",
   },
   {
     icon: CalendarCheck2,
     label: "No Upfront Payment",
-    detail: "Pay securely online only after your catering service completes.",
+    detail: "Pay via bKash, Nagad, or card only after service delivery.",
   },
   {
     icon: ChefHat,
     label: "Vetted Catering Partners",
-    detail: "Trusted professionals for weddings, corporate, and family events.",
+    detail: "Trusted caterers across Bangladesh for weddings, corporate, and family events.",
   },
 ] as const
 
-const POPULAR_CATEGORIES = [
-  {
-    title: "Wedding Catering",
-    description:
-      "Multi-course banquets, live carving stations, and uniformed waitstaff for receptions and galas.",
-    image: "/images/hero-banquet.jpg",
-    category: "Weddings & Galas",
-  },
-  {
-    title: "Corporate Catering",
-    description:
-      "Punctual executive lunches, conference buffets, and clearly labeled dietary meals.",
-    image: "/images/pkg-corporate.jpg",
-    category: "Corporate Events",
-  },
-  {
-    title: "Outdoor Event Catering",
-    description:
-      "Standing receptions, tray-passed canapés, and grazing stations built for open-air venues.",
-    image: "/images/pkg-cocktail.jpg",
-    category: "Cocktail & Social",
-  },
-  {
-    title: "Family Gathering Catering",
-    description:
-      "Warm shared platters and intimate chef-led dinners that bring everyone around the table.",
-    image: "/images/pkg-family.jpg",
-    category: "Family Gatherings",
-  },
+const CATEGORY_FALLBACK_IMAGES = [
+  "/images/hero-banquet.jpg",
+  "/images/pkg-corporate.jpg",
+  "/images/pkg-cocktail.jpg",
+  "/images/pkg-family.jpg",
 ] as const
 
 const WORKFLOW_STEPS = [
@@ -235,7 +211,12 @@ function TestimonialCard({ testimonial }: { testimonial: Testimonial }) {
 }
 
 export default function HomePage() {
-  const { packages, testimonials, isLoading } = useCaterProData()
+  const { packages, categories, testimonials, isLoading } = useCaterProData()
+
+  const activeCategories = React.useMemo(
+    () => categories.filter((cat) => cat.active),
+    [categories]
+  )
 
   const featuredPackages = React.useMemo(() => {
     const active = packages.filter((pkg) => pkg.status === "active")
@@ -254,7 +235,7 @@ export default function HomePage() {
             <MotionFade className="flex flex-col items-start lg:col-span-6">
               <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-accent px-3.5 py-1.5 text-xs font-semibold tracking-wide text-accent-foreground">
                 <Sparkles className="size-3.5 text-primary" />
-                <span>Centralized Event Catering Marketplace</span>
+                <span>Bangladesh&apos;s Centralized Catering Marketplace</span>
               </div>
 
               <h1 className="mt-5 font-heading text-4xl font-extrabold tracking-tight text-foreground sm:text-5xl lg:text-[3.35rem] lg:leading-[1.1]">
@@ -263,10 +244,10 @@ export default function HomePage() {
               </h1>
 
               <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                CaterPro connects event hosts with professional catering
-                businesses on one unified platform. Compare fixed-price catering
-                packages, coordinate menus, and pay securely once your event is
-                delivered.
+                CaterPro connects event hosts across Bangladesh with trusted
+                catering businesses on one unified platform. Compare fixed-price
+                packages in BDT, coordinate menus, and pay via bKash, Nagad, or
+                card once your event is delivered.
               </p>
 
               <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
@@ -476,50 +457,79 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {POPULAR_CATEGORIES.map((category, idx) => {
-              const packageCount = packages.filter(
-                (pkg) => pkg.category === category.category && pkg.status === "active"
-              ).length
-              return (
-                <MotionFade key={category.title} delay={idx * 0.05} className="h-full">
-                  <Link
-                    href={`/packages?category=${encodeURIComponent(category.category)}`}
-                    className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-md"
-                  >
-                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted">
-                      <Image
-                        src={category.image}
-                        alt={category.title}
-                        fill
-                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 20vw"
-                        className="object-cover transition-transform duration-300 group-hover:scale-[1.05]"
-                      />
-                      {packageCount > 0 && (
-                        <span className="absolute top-3 right-3 rounded-lg bg-brand-navy/90 px-2.5 py-1 text-[11px] font-semibold text-white">
-                          {packageCount} {packageCount === 1 ? "Package" : "Packages"}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-1 flex-col justify-between p-5">
-                      <div>
-                        <h3 className="font-heading text-base font-bold text-foreground group-hover:text-primary">
-                          {category.title}
-                        </h3>
-                        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                          {category.description}
-                        </p>
+          {isLoading ? (
+            <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
+              {[0, 1, 2, 3].map((idx) => (
+                <div
+                  key={idx}
+                  className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+                >
+                  <div className="aspect-[4/3] w-full animate-pulse bg-muted" />
+                  <div className="space-y-2 p-5">
+                    <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
+                    <div className="h-3 w-full animate-pulse rounded bg-muted" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : activeCategories.length === 0 ? (
+            <div className="mt-8 rounded-2xl border border-dashed border-border bg-card px-6 py-12 text-center">
+              <p className="font-heading text-base font-bold text-foreground">
+                Service Categories Coming Soon
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Categories created by platform administrators will appear here automatically.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {activeCategories.map((category, idx) => {
+                const packageCount = packages.filter(
+                  (pkg) => pkg.category === category.name && pkg.status === "active"
+                ).length
+                const imageSrc =
+                  category.image ||
+                  CATEGORY_FALLBACK_IMAGES[idx % CATEGORY_FALLBACK_IMAGES.length]
+                return (
+                  <MotionFade key={category.id} delay={idx * 0.05} className="h-full">
+                    <Link
+                      href={`/packages?category=${encodeURIComponent(category.name)}`}
+                      className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-md"
+                    >
+                      <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted">
+                        <Image
+                          src={imageSrc}
+                          alt={category.name}
+                          fill
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 20vw"
+                          className="object-cover transition-transform duration-300 group-hover:scale-[1.05]"
+                        />
+                        {packageCount > 0 && (
+                          <span className="absolute top-3 right-3 rounded-lg bg-brand-navy/90 px-2.5 py-1 text-[11px] font-semibold text-white">
+                            {packageCount} {packageCount === 1 ? "Package" : "Packages"}
+                          </span>
+                        )}
                       </div>
-                      <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-primary">
-                        Browse Packages
-                        <ArrowRight className="size-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
-                      </span>
-                    </div>
-                  </Link>
-                </MotionFade>
-              )
-            })}
-          </div>
+                      <div className="flex flex-1 flex-col justify-between p-5">
+                        <div>
+                          <h3 className="font-heading text-base font-bold text-foreground group-hover:text-primary">
+                            {category.name}
+                          </h3>
+                          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                            {category.description}
+                          </p>
+                        </div>
+                        <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-primary">
+                          Browse Packages
+                          <ArrowRight className="size-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
+                        </span>
+                      </div>
+                    </Link>
+                  </MotionFade>
+                )
+              })}
+            </div>
+          )}
         </div>
       </section>
 

@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import { authClient } from "@/lib/auth-client"
+import { clearCachedJwt } from "@/lib/api-client"
 
 export type UserRole = "customer" | "manager" | "admin"
 
@@ -69,6 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [session])
 
   const logout = React.useCallback(async () => {
+    clearCachedJwt()
     const result = await authClient.signOut()
     if (result.error) {
       throw new Error(result.error.message || "Unable to sign out.")

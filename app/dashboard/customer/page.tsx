@@ -26,7 +26,13 @@ import {
 import { PackageCard } from "@/components/package-card"
 import { RoleGuard } from "@/components/role-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
-import type { BookingRecord } from "@/lib/caterpro-data"
+import { apiFetch } from "@/lib/api-client"
+import type { CustomerAnalyticsResponse } from "@/lib/analytics"
+import {
+  type BookingRecord,
+  CURRENCY_SYMBOL,
+  formatBDT,
+} from "@/lib/caterpro-data"
 import { authClient } from "@/lib/auth-client"
 import { cn } from "@/lib/utils"
 
@@ -90,7 +96,34 @@ function CustomerDashboardContent({ initialTab = "overview" }: { initialTab?: st
   const totalPaid = myBookings
     .filter((b) => b.paymentStatus === "Paid")
     .reduce((sum, b) => sum + b.totalAmount, 0)
+  const [analytics, setAnalytics] =
+    React.useState<CustomerAnalyticsResponse | null>(null)
+
+  React.useEffect(() => {
+    let active = true
+    void (async () => {
+      const res = await apiFetch<CustomerAnalyticsResponse>("/api/analytics/customer", {
+        requireAuth: true,
+      })
+      if (active && res.data) {
+        setAnalytics(res.data)
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [myBookings.length])
+
   const paymentHistory = myBookings.filter((b) => b.paymentStatus === "Paid")
+  const spendChartData = analytics?.monthlySpend ?? []
+  const statusSlices = React.useMemo(() => {
+    const palette = ["bg-amber-500", "bg-sky-500", "bg-indigo-500", "bg-emerald-500", "bg-primary"]
+    return (analytics?.statusDistribution ?? []).map((row, idx) => ({
+      label: row.status,
+      count: row.count,
+      colorClass: palette[idx % palette.length],
+    }))
+  }, [analytics])
   const displayedBookings =
     activeTab === "overview" ? filteredBookings.slice(0, 5) : filteredBookings
 
@@ -219,7 +252,7 @@ function CustomerDashboardContent({ initialTab = "overview" }: { initialTab?: st
                     <Sparkles className="size-4 text-primary" />
                   </div>
                   <p className="mt-3 font-mono text-2xl font-extrabold text-foreground">
-                    ${totalPaid.toLocaleString()}
+                    {formatBDT(totalPaid)}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Verified post-event payments
@@ -232,46 +265,16 @@ function CustomerDashboardContent({ initialTab = "overview" }: { initialTab?: st
                 <div className="lg:col-span-7">
                   <BarChartCard
                     title="Event Spend Overview"
-                    subtitle="Recent catering spend across settled and upcoming events"
-                    valuePrefix="$"
-                    data={[
-                      { label: "Sep", value: 950 },
-                      { label: "Oct", value: 1850 },
-                      { label: "Nov", value: 1300 },
-                      { label: "Dec", value: 1555 },
-                      { label: "Jan", value: 2065 },
-                      { label: "Feb", value: 7550 },
-                    ]}
+                    subtitle="Monthly catering spend across your active and paid events"
+                    valuePrefix={CURRENCY_SYMBOL}
+                    data={spendChartData}
                   />
                 </div>
                 <div className="lg:col-span-5">
                   <BreakdownChartCard
                     title="Booking Status Breakdown"
-                    subtitle="Current state of your event requests"
-                    slices={[
-                      {
-                        label: "Pending",
-                        count: myBookings.filter((b) => b.status === "Pending")
-                          .length,
-                        colorClass: "bg-amber-500",
-                      },
-                      {
-                        label: "Confirmed / Preparing",
-                        count: confirmedCount,
-                        colorClass: "bg-sky-500",
-                      },
-                      {
-                        label: "Completed (Unpaid)",
-                        count: duePaymentCount,
-                        colorClass: "bg-emerald-500",
-                      },
-                      {
-                        label: "Paid",
-                        count: myBookings.filter((b) => b.status === "Paid")
-                          .length,
-                        colorClass: "bg-primary",
-                      },
-                    ]}
+                    subtitle="Aggregated live state of your event requests"
+                    slices={statusSlices}
                   />
                 </div>
               </div>
@@ -371,7 +374,7 @@ function CustomerDashboardContent({ initialTab = "overview" }: { initialTab?: st
                           {booking.eventDate}
                         </td>
                         <td className="py-3.5 pr-4 font-mono font-bold text-foreground">
-                          ${booking.totalAmount.toLocaleString()}
+                          {formatBDT(booking.totalAmount)}
                         </td>
                         <td className="py-3.5 pr-4">
                           <span className="inline-flex rounded-lg bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
@@ -470,7 +473,7 @@ function CustomerDashboardContent({ initialTab = "overview" }: { initialTab?: st
                         {booking.paymentReference ?? "—"}
                       </td>
                       <td className="py-3 text-right font-mono text-xs font-bold text-foreground">
-                        ${booking.totalAmount.toLocaleString()}
+                        {formatBDT(booking.totalAmount)}
                       </td>
                     </tr>
                   ))}
@@ -541,7 +544,7 @@ function CustomerDashboardContent({ initialTab = "overview" }: { initialTab?: st
                   maxLength={30}
                   value={profilePhone}
                   onChange={(e) => setProfilePhone(e.target.value)}
-                  placeholder="+1 555 000 1234"
+                  placeholder="+880 17XX-XXXXXX"
                   className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
                 />
               </div>
@@ -571,7 +574,7 @@ function CustomerDashboardContent({ initialTab = "overview" }: { initialTab?: st
                 maxLength={300}
                 value={profileAddress}
                 onChange={(e) => setProfileAddress(e.target.value)}
-                placeholder="Street, city, ZIP"
+                placeholder="House, Road, Area, District (e.g. Dhanmondi, Dhaka 1209)"
                 className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
               />
             </div>

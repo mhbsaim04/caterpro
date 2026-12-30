@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import {
+  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   RotateCcw,
@@ -16,13 +17,23 @@ import {
 import { useCaterProData } from "@/components/caterpro-data-provider"
 import { PackageCard } from "@/components/package-card"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { apiFetch } from "@/lib/api-client"
+import type { CateringPackage } from "@/lib/caterpro-data"
 import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 6
 
+interface PaginationMeta {
+  page: number
+  limit: number
+  total: number
+  totalAvailable: number
+  totalPages: number
+}
+
 function PackagesCatalogContent() {
   const searchParams = useSearchParams()
-  const { packages, categories, isLoading } = useCaterProData()
+  const { categories } = useCaterProData()
 
   const categoryOptions = React.useMemo<string[]>(
     () => [
@@ -36,69 +47,87 @@ function PackagesCatalogContent() {
   const [selectedCategory, setSelectedCategory] =
     React.useState<string>(initialCategory)
   const [searchQuery, setSearchQuery] = React.useState("")
+  const [debouncedSearch, setDebouncedSearch] = React.useState("")
   const [guestFilter, setGuestFilter] = React.useState<string>("all")
   const [sortBy, setSortBy] = React.useState<string>("featured")
   const [minPrice, setMinPrice] = React.useState("")
   const [maxPrice, setMaxPrice] = React.useState("")
   const [currentPage, setCurrentPage] = React.useState(1)
 
+  const [packages, setPackages] = React.useState<CateringPackage[]>([])
+  const [pagination, setPagination] = React.useState<PaginationMeta>({
+    page: 1,
+    limit: PAGE_SIZE,
+    total: 0,
+    totalAvailable: 0,
+    totalPages: 1,
+  })
+  const [isLoading, setIsLoading] = React.useState(true)
+  const [fetchError, setFetchError] = React.useState<string | null>(null)
+  const [retryCount, setRetryCount] = React.useState(0)
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim())
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [searchQuery])
+
+  const priceRangeInvalid =
+    minPrice.trim() !== "" &&
+    maxPrice.trim() !== "" &&
+    Number(maxPrice) < Number(minPrice)
+
+  React.useEffect(() => {
+    if (priceRangeInvalid) return
+    let active = true
+
+    const load = async () => {
+      setIsLoading(true)
+      setFetchError(null)
+      const params = new URLSearchParams()
+      if (debouncedSearch) params.set("search", debouncedSearch)
+      if (selectedCategory !== "All") params.set("category", selectedCategory)
+      if (guestFilter !== "all") params.set("guestRange", guestFilter)
+      if (minPrice.trim() !== "") params.set("minPrice", minPrice.trim())
+      if (maxPrice.trim() !== "") params.set("maxPrice", maxPrice.trim())
+      if (sortBy) params.set("sort", sortBy)
+      params.set("page", String(currentPage))
+      params.set("limit", String(PAGE_SIZE))
+
+      const res = await apiFetch<{
+        packages: CateringPackage[]
+        pagination: PaginationMeta
+      }>(`/api/packages?${params.toString()}`)
+
+      if (!active) return
+      if (!res.data) {
+        setFetchError(res.error || "Unable to load catering packages.")
+        setPackages([])
+      } else {
+        setPackages(res.data.packages)
+        setPagination(res.data.pagination)
+      }
+      setIsLoading(false)
+    }
+
+    void load()
+    return () => {
+      active = false
+    }
+  }, [
+    debouncedSearch,
+    selectedCategory,
+    guestFilter,
+    sortBy,
+    minPrice,
+    maxPrice,
+    currentPage,
+    priceRangeInvalid,
+    retryCount,
+  ])
+
   const resetPage = () => setCurrentPage(1)
-
-  const filteredPackages = React.useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
-
-    const list = packages.filter((pkg) => {
-      if (pkg.status !== "active") return false
-      if (selectedCategory !== "All" && pkg.category !== selectedCategory) {
-        return false
-      }
-      if (guestFilter === "small" && pkg.minGuests > 40) return false
-      if (guestFilter === "medium" && (pkg.maxGuests < 50 || pkg.minGuests > 150)) {
-        return false
-      }
-      if (guestFilter === "large" && pkg.maxGuests < 150) return false
-
-      const min = Number(minPrice)
-      const max = Number(maxPrice)
-      if (minPrice.trim() !== "" && Number.isFinite(min) && pkg.pricePerGuest < min) {
-        return false
-      }
-      if (maxPrice.trim() !== "" && Number.isFinite(max) && pkg.pricePerGuest > max) {
-        return false
-      }
-
-      if (query) {
-        const haystack =
-          `${pkg.title} ${pkg.catererName} ${pkg.catererCity} ${pkg.category} ${pkg.shortDescription}`.toLowerCase()
-        if (!haystack.includes(query)) return false
-      }
-
-      return true
-    })
-
-    if (sortBy === "price-asc") {
-      return [...list].sort((a, b) => a.pricePerGuest - b.pricePerGuest)
-    }
-    if (sortBy === "price-desc") {
-      return [...list].sort((a, b) => b.pricePerGuest - a.pricePerGuest)
-    }
-    if (sortBy === "rating") {
-      return [...list].sort((a, b) => b.rating - a.rating)
-    }
-    return list
-  }, [packages, selectedCategory, searchQuery, guestFilter, sortBy, minPrice, maxPrice])
-
-  const totalAvailable = React.useMemo(
-    () => packages.filter((pkg) => pkg.status === "active").length,
-    [packages]
-  )
-
-  const totalPages = Math.max(1, Math.ceil(filteredPackages.length / PAGE_SIZE))
-  const safePage = Math.min(currentPage, totalPages)
-  const paginatedPackages = filteredPackages.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE
-  )
 
   const hasActiveFilters =
     selectedCategory !== "All" ||
@@ -111,6 +140,7 @@ function PackagesCatalogContent() {
   const resetFilters = () => {
     setSelectedCategory("All")
     setSearchQuery("")
+    setDebouncedSearch("")
     setGuestFilter("all")
     setSortBy("featured")
     setMinPrice("")
@@ -134,7 +164,7 @@ function PackagesCatalogContent() {
             breakdowns, and verified caterer availability before you pay.
           </p>
           <p className="mt-3 text-sm font-semibold text-foreground">
-            Total available packages: {totalAvailable}
+            Total available packages: {pagination.totalAvailable}
           </p>
         </div>
 
@@ -154,7 +184,10 @@ function PackagesCatalogContent() {
             <input
               type="search"
               value={searchQuery}
-              onChange={(event) => { setSearchQuery(event.target.value); resetPage() }}
+              onChange={(event) => {
+                setSearchQuery(event.target.value)
+                resetPage()
+              }}
               placeholder="Search by package name, caterer, or city..."
               aria-label="Search catering packages"
               className="h-10 w-full rounded-xl border border-input bg-background pr-3.5 pl-10 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
@@ -164,7 +197,10 @@ function PackagesCatalogContent() {
           <div className="md:col-span-3">
             <select
               value={guestFilter}
-              onChange={(event) => { setGuestFilter(event.target.value); resetPage() }}
+              onChange={(event) => {
+                setGuestFilter(event.target.value)
+                resetPage()
+              }}
               aria-label="Filter by guest count"
               className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
             >
@@ -178,7 +214,10 @@ function PackagesCatalogContent() {
           <div className="md:col-span-3">
             <select
               value={sortBy}
-              onChange={(event) => { setSortBy(event.target.value); resetPage() }}
+              onChange={(event) => {
+                setSortBy(event.target.value)
+                resetPage()
+              }}
               aria-label="Sort catering packages"
               className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
             >
@@ -200,7 +239,10 @@ function PackagesCatalogContent() {
               <button
                 key={category}
                 type="button"
-                onClick={() => { setSelectedCategory(category); resetPage() }}
+                onClick={() => {
+                  setSelectedCategory(category)
+                  resetPage()
+                }}
                 className={cn(
                   "cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors",
                   selectedCategory === category
@@ -215,8 +257,8 @@ function PackagesCatalogContent() {
 
           <div className="flex items-center gap-3">
             <span className="text-xs font-medium text-muted-foreground">
-              Showing {filteredPackages.length} of {totalAvailable} package
-              {totalAvailable === 1 ? "" : "s"}
+              Showing {pagination.total} of {pagination.totalAvailable} package
+              {pagination.totalAvailable === 1 ? "" : "s"}
             </span>
             {hasActiveFilters && (
               <Button type="button" variant="outline" size="sm" onClick={resetFilters}>
@@ -230,13 +272,16 @@ function PackagesCatalogContent() {
         {/* Price range filter */}
         <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
           <span className="text-xs font-semibold text-muted-foreground">
-            Price per person ($):
+            Price per person (৳ BDT):
           </span>
           <input
             type="number"
             min={0}
             value={minPrice}
-            onChange={(event) => { setMinPrice(event.target.value); resetPage() }}
+            onChange={(event) => {
+              setMinPrice(event.target.value)
+              resetPage()
+            }}
             placeholder="Min"
             aria-label="Minimum price per person"
             className="h-9 w-28 rounded-xl border border-input bg-background px-3 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
@@ -246,20 +291,23 @@ function PackagesCatalogContent() {
             type="number"
             min={0}
             value={maxPrice}
-            onChange={(event) => { setMaxPrice(event.target.value); resetPage() }}
+            onChange={(event) => {
+              setMaxPrice(event.target.value)
+              resetPage()
+            }}
             placeholder="Max"
             aria-label="Maximum price per person"
             className="h-9 w-28 rounded-xl border border-input bg-background px-3 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
           />
-          {minPrice.trim() !== "" && maxPrice.trim() !== "" && Number(maxPrice) < Number(minPrice) && (
+          {priceRangeInvalid && (
             <span className="text-xs font-medium text-destructive">
-              Maximum price must be greater than minimum.
+              Maximum price must be greater than or equal to minimum.
             </span>
           )}
         </div>
       </div>
 
-      {/* Results Grid or Empty State */}
+      {/* Results Grid, Error State, Loading Skeleton, or Empty State */}
       {isLoading ? (
         <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3" aria-busy="true">
           {[0, 1, 2, 3, 4, 5].map((index) => (
@@ -281,7 +329,25 @@ function PackagesCatalogContent() {
             </div>
           ))}
         </div>
-      ) : filteredPackages.length === 0 ? (
+      ) : fetchError ? (
+        <div className="mt-10 flex flex-col items-center rounded-2xl border border-destructive/30 bg-card px-6 py-14 text-center">
+          <AlertTriangle className="size-7 text-destructive" />
+          <h2 className="mt-3 font-heading text-lg font-bold text-foreground">
+            Unable to Load Packages
+          </h2>
+          <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
+            {fetchError}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setRetryCount((n) => n + 1)}
+            className="mt-5"
+          >
+            Try Again
+          </Button>
+        </div>
+      ) : packages.length === 0 ? (
         <div className="mt-10 flex flex-col items-center rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center">
           <span className="flex size-12 items-center justify-center rounded-2xl bg-accent text-primary">
             <UtensilsCrossed className="size-5" />
@@ -306,54 +372,57 @@ function PackagesCatalogContent() {
       ) : (
         <>
           <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {paginatedPackages.map((pkg) => (
+            {packages.map((pkg) => (
               <PackageCard key={pkg.id} pkg={pkg} />
             ))}
           </div>
 
-          {totalPages > 1 && (
+          {pagination.totalPages > 1 && (
             <nav
               aria-label="Packages pagination"
               className="mt-10 flex flex-col items-center justify-between gap-3 sm:flex-row"
             >
               <p className="text-xs font-medium text-muted-foreground">
-                Page {safePage} of {totalPages} ·{" "}
-                {(safePage - 1) * PAGE_SIZE + 1}–
-                {Math.min(safePage * PAGE_SIZE, filteredPackages.length)} of{" "}
-                {filteredPackages.length} packages
+                Page {pagination.page} of {pagination.totalPages} ·{" "}
+                {(pagination.page - 1) * pagination.limit + 1}–
+                {Math.min(pagination.page * pagination.limit, pagination.total)} of{" "}
+                {pagination.total} packages
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={safePage <= 1}
+                  disabled={pagination.page <= 1}
                   onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
                 >
                   <ChevronLeft className="size-4" />
                   Previous
                 </Button>
-                {Array.from({ length: totalPages }, (_, index) => index + 1).map(
-                  (page) => (
-                    <Button
-                      key={page}
-                      type="button"
-                      variant={page === safePage ? "default" : "outline"}
-                      size="sm"
-                      aria-current={page === safePage ? "page" : undefined}
-                      onClick={() => setCurrentPage(page)}
-                    >
-                      {page}
-                    </Button>
-                  )
-                )}
+                {Array.from(
+                  { length: pagination.totalPages },
+                  (_, index) => index + 1
+                ).map((page) => (
+                  <Button
+                    key={page}
+                    type="button"
+                    variant={page === pagination.page ? "default" : "outline"}
+                    size="sm"
+                    aria-current={page === pagination.page ? "page" : undefined}
+                    onClick={() => setCurrentPage(page)}
+                  >
+                    {page}
+                  </Button>
+                ))}
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={safePage >= totalPages}
+                  disabled={pagination.page >= pagination.totalPages}
                   onClick={() =>
-                    setCurrentPage((page) => Math.min(totalPages, page + 1))
+                    setCurrentPage((page) =>
+                      Math.min(pagination.totalPages, page + 1)
+                    )
                   }
                 >
                   Next

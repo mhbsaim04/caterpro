@@ -23,7 +23,12 @@ import {
 import { useAuth } from "@/components/auth-provider"
 import { useCaterProData } from "@/components/caterpro-data-provider"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { formatBDT } from "@/lib/caterpro-data"
 import { cn } from "@/lib/utils"
+
+function getTodayInBangladesh(): string {
+  return new Date(Date.now() + 6 * 3600 * 1000).toISOString().slice(0, 10)
+}
 
 export default function PackageDetailsPage() {
   const params = useParams<{ id: string }>()
@@ -42,6 +47,7 @@ export default function PackageDetailsPage() {
   )
   const [specialRequirements, setSpecialRequirements] = React.useState("")
   const [errorMessage, setErrorMessage] = React.useState("")
+  const [isSubmitting, setIsSubmitting] = React.useState(false)
 
   if (isLoading && !pkg) {
     return (
@@ -124,21 +130,39 @@ export default function PackageDetailsPage() {
       return
     }
 
-    const created = await createBooking({
+    const todayBD = getTodayInBangladesh()
+    if (!eventDate || eventDate < todayBD) {
+      setErrorMessage("Event date must be today or a future date.")
+      return
+    }
+    if (!Number.isInteger(guestCount) || guestCount < pkg.minGuests || guestCount > pkg.maxGuests) {
+      setErrorMessage(
+        `Expected guests must be a whole number between ${pkg.minGuests} and ${pkg.maxGuests}.`
+      )
+      return
+    }
+    if (eventLocation.trim().length < 3) {
+      setErrorMessage("Please enter a complete venue or event location (at least 3 characters).")
+      return
+    }
+
+    setIsSubmitting(true)
+    const res = await createBooking({
       packageId: pkg.id,
       customerName: user.name,
       customerEmail: user.email,
       eventType,
       eventDate,
-      eventLocation,
-      guestCount: clampedGuests,
-      specialRequirements,
+      eventLocation: eventLocation.trim(),
+      guestCount,
+      specialRequirements: specialRequirements.trim(),
     })
+    setIsSubmitting(false)
 
-    if (created) {
-      router.push(`/bookings/${created.id}`)
+    if (res.data) {
+      router.push(`/bookings/${res.data.id}`)
     } else {
-      setErrorMessage("Unable to submit your booking request right now.")
+      setErrorMessage(res.error || "Unable to submit your booking request right now.")
     }
   }
 
@@ -227,7 +251,7 @@ export default function PackageDetailsPage() {
                     Per-Guest Rate
                   </span>
                   <p className="mt-1 font-mono text-lg font-bold text-foreground">
-                    ${pkg.pricePerGuest}
+                    {formatBDT(pkg.pricePerGuest)}
                   </p>
                 </div>
                 <div className="rounded-xl bg-muted/50 p-3.5">
@@ -235,7 +259,7 @@ export default function PackageDetailsPage() {
                     Setup &amp; Service
                   </span>
                   <p className="mt-1 font-mono text-lg font-bold text-foreground">
-                    ${pkg.serviceFee}
+                    {formatBDT(pkg.serviceFee)}
                   </p>
                 </div>
                 <div className="rounded-xl bg-muted/50 p-3.5">
@@ -332,10 +356,10 @@ export default function PackageDetailsPage() {
             <dl className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {[
                 { label: "Catering Category", value: pkg.category },
-                { label: "Price per Person", value: `$${pkg.pricePerGuest} / guest` },
+                { label: "Price per Person", value: `${formatBDT(pkg.pricePerGuest)} / guest` },
                 { label: "Minimum Guests", value: `${pkg.minGuests} guests` },
                 { label: "Maximum Guests", value: `${pkg.maxGuests} guests` },
-                { label: "Setup & Service Fee", value: `$${pkg.serviceFee.toLocaleString()}` },
+                { label: "Setup & Service Fee", value: formatBDT(pkg.serviceFee) },
                 { label: "Package Status", value: pkg.status === "active" ? "Active — accepting bookings" : pkg.status },
                 { label: "Average Rating", value: `${pkg.rating.toFixed(1)} / 5.0` },
                 { label: "Customer Reviews", value: `${pkg.reviewCount} verified reviews` },
@@ -441,7 +465,7 @@ export default function PackageDetailsPage() {
               </div>
               <div className="text-right">
                 <span className="font-mono text-xl font-extrabold text-foreground">
-                  ${pkg.pricePerGuest}
+                  {formatBDT(pkg.pricePerGuest)}
                 </span>
                 <span className="block text-xs text-muted-foreground">
                   per guest
@@ -505,10 +529,11 @@ export default function PackageDetailsPage() {
                   onChange={(event) => setEventType(event.target.value)}
                   className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
                 >
-                  <option>Wedding Reception</option>
+                  <option>Wedding / Walima Reception</option>
+                  <option>Gaye Holud / Mehendi</option>
                   <option>Corporate Meeting / Summit</option>
-                  <option>Family Gathering</option>
-                  <option>Cocktail &amp; Networking Gala</option>
+                  <option>Family Gathering / Aqiqah</option>
+                  <option>Social &amp; Cultural Gala</option>
                 </select>
               </div>
 
@@ -525,7 +550,7 @@ export default function PackageDetailsPage() {
                   required
                   value={eventLocation}
                   onChange={(event) => setEventLocation(event.target.value)}
-                  placeholder="e.g. Rosewood Conservatory, Austin, TX"
+                  placeholder="e.g. Senaprangan Hall, Dhaka Cantonment, Dhaka"
                   className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
                 />
               </div>
@@ -553,28 +578,28 @@ export default function PackageDetailsPage() {
               <div className="space-y-2 rounded-xl border border-border bg-muted/40 p-4 text-sm">
                 <div className="flex items-center justify-between text-muted-foreground">
                   <span>
-                    ${pkg.pricePerGuest} &times; {clampedGuests} guests
+                    {formatBDT(pkg.pricePerGuest)} &times; {clampedGuests} guests
                   </span>
                   <span className="font-mono font-semibold text-foreground">
-                    ${subtotal.toLocaleString()}
+                    {formatBDT(subtotal)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-muted-foreground">
                   <span>Setup &amp; service fee</span>
                   <span className="font-mono font-semibold text-foreground">
-                    ${pkg.serviceFee.toLocaleString()}
+                    {formatBDT(pkg.serviceFee)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between border-t border-border pt-2.5 font-bold text-foreground">
                   <span>Estimated Total</span>
                   <span className="font-mono text-lg text-primary">
-                    ${estimatedTotal.toLocaleString()}
+                    {formatBDT(estimatedTotal)}
                   </span>
                 </div>
                 <p className="flex items-start gap-1.5 pt-1 text-xs text-muted-foreground">
                   <Info className="mt-0.5 size-3.5 shrink-0 text-primary" />
                   <span>
-                    $0 due today. Payment is only required after the Catering
+                    ৳0 due today. Payment is only required after the Catering
                     Manager marks your event Completed.
                   </span>
                 </p>
@@ -586,8 +611,12 @@ export default function PackageDetailsPage() {
                 </p>
               )}
 
-              <Button type="submit" size="xl" className="w-full">
-                {user ? "Book This Package" : "Sign In to Book This Package"}
+              <Button type="submit" size="xl" className="w-full" disabled={isSubmitting}>
+                {isSubmitting
+                  ? "Submitting Request..."
+                  : user
+                    ? "Book This Package"
+                    : "Sign In to Book This Package"}
                 <ArrowRight className="size-4" />
               </Button>
             </form>
