@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Image from "next/image"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 
@@ -147,7 +148,14 @@ function LoginContent() {
           disabled={isSubmitting}
           onClick={handleGoogleSignIn}
         >
-          Continue with Google
+          <Image
+          src="/assets/google.png"
+          alt=""
+          width={18}
+          height={18}
+          className="size-4"
+        />
+        Continue with Google
         </Button>
 
         <p className="mt-6 text-center text-sm text-muted-foreground">
