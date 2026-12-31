@@ -334,6 +334,13 @@ export default function HomePage() {
           className="pointer-events-none absolute -bottom-48 -left-40 h-[26rem] w-[26rem] rounded-full bg-brand-amber/10 blur-3xl dark:bg-orange-500/10"
         />
 
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -bottom-6 left-4 font-heading text-[6.5rem] leading-none font-black text-foreground/[0.05] select-none sm:text-[9rem]"
+        >
+          ক্যাটারপ্রো
+        </span>
+
         <div className="relative mx-auto max-w-7xl px-4 pt-14 pb-20 sm:px-6 lg:px-8 lg:pt-24 lg:pb-28">
           <div className="grid grid-cols-1 items-center gap-14 lg:grid-cols-12 lg:gap-10">
             <MotionFade className="relative z-10 min-w-0 lg:col-span-6">
@@ -344,7 +351,7 @@ export default function HomePage() {
                 </p>
               </div>
 
-              <h1 className="font-heading text-[2.6rem] leading-[1.02] font-extrabold tracking-tight text-foreground sm:text-5xl lg:text-[3.65rem] xl:text-[4.1rem]">
+              <h1 className="font-heading text-[clamp(2.75rem,6vw,5.25rem)] leading-[0.98] font-extrabold tracking-tight text-foreground">
                 <motion.span
                   className="block"
                   initial={prefersReducedMotion ? false : { opacity: 0, y: 22 }}
@@ -395,7 +402,7 @@ export default function HomePage() {
                   onBlur={() => setCtaHovered(false)}
                   className={cn(
                     buttonVariants({ variant: "default", size: "xl" }),
-                    "w-full bg-brand-amber shadow-lg shadow-brand-amber/25 sm:w-auto"
+                    "w-full bg-brand-amber shadow-lg shadow-brand-amber/25 transition-transform duration-300 hover:scale-[1.02] sm:w-auto"
                   )}
                 >
                   Explore catering services
@@ -494,6 +501,26 @@ export default function HomePage() {
                   )
                 })}
               </div>
+
+              <div className="mt-9 flex items-stretch gap-6 border-t border-foreground/10 pt-6 sm:gap-10">
+                {[
+                  {
+                    value: `${packages.filter((p) => p.status === "active").length}`,
+                    label: "Live packages",
+                  },
+                  { value: `${heroStats.catererCount}`, label: "Verified caterers" },
+                  { value: `${heroStats.reviewCount}`, label: "Verified reviews" },
+                ].map((stat) => (
+                  <div key={stat.label}>
+                    <p className="font-mono text-2xl font-extrabold text-foreground tabular-nums sm:text-3xl">
+                      {stat.value}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      {stat.label}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </MotionFade>
 
             <MotionFade delay={0.1} className="relative min-w-0 lg:col-span-6">
@@ -502,6 +529,12 @@ export default function HomePage() {
                 <div
                   aria-hidden
                   className="pointer-events-none absolute inset-x-5 -top-6 bottom-10 rounded-t-[8rem] rounded-b-[2rem] border border-brand-amber/25 dark:border-orange-300/20"
+                />
+
+                {/* Poppy panel peeking behind the arch */}
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0 translate-x-2.5 translate-y-2.5 rounded-t-[7rem] rounded-b-3xl bg-brand-amber/70 sm:translate-x-4 sm:translate-y-4"
                 />
 
                 {/* Main photo — arch with clip reveal */}
@@ -524,7 +557,42 @@ export default function HomePage() {
                       sizes="(max-width: 1024px) 90vw, 45vw"
                       className="object-cover"
                     />
+                    <div
+                      aria-hidden
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent"
+                    />
                   </div>
+                </motion.div>
+
+                {/* Rotating pay-after-delivery badge */}
+                <motion.div
+                  aria-hidden
+                  initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.6 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: 0.7, duration: 0.5, ease: "easeOut" }}
+                  className="absolute -top-8 -left-3 z-20 hidden size-28 sm:block lg:-left-9"
+                >
+                  <svg
+                    viewBox="0 0 100 100"
+                    className={cn("size-full", !prefersReducedMotion && "animate-spin-slow")}
+                  >
+                    <defs>
+                      <path
+                        id="hero-badge-circle"
+                        d="M50,50 m-38,0 a38,38 0 1,1 76,0 a38,38 0 1,1 -76,0"
+                      />
+                    </defs>
+                    <text className="fill-primary text-[10px] font-bold tracking-[2.5px]">
+                      <textPath href="#hero-badge-circle">
+                        PAY AFTER DELIVERY • CATERPRO •
+                      </textPath>
+                    </text>
+                  </svg>
+                  <span className="absolute inset-0 flex items-center justify-center">
+                    <span className="flex size-11 items-center justify-center rounded-full bg-brand-navy text-white shadow-md">
+                      <ChefHat className="size-5" />
+                    </span>
+                  </span>
                 </motion.div>
 
                 {/* Second photo — small plated card tucked into the arch corner */}
@@ -630,7 +698,7 @@ export default function HomePage() {
         </div>
 
         {/* Event ticker */}
-        <div className="relative overflow-hidden border-t border-border bg-brand-navy py-3.5 text-white">
+        <div className="relative overflow-hidden border-t border-border bg-brand-navy py-2 text-white">
           <div
             className={cn(
               "flex w-max items-center gap-8 pr-8",
@@ -660,7 +728,13 @@ export default function HomePage() {
                 className="flex items-center gap-8 text-sm font-bold tracking-[0.2em] whitespace-nowrap uppercase"
               >
                 {item}
-                <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                <Image
+                  src="/assets/CaterPro%20Cloche%20and%20Fork%20Emblem.png"
+                  alt=""
+                  width={72}
+                  height={72}
+                  className="size-[4.5rem] shrink-0 object-contain"
+                />
               </span>
             ))}
           </div>
