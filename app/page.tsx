@@ -336,9 +336,9 @@ export default function HomePage() {
 
         <span
           aria-hidden
-          className="pointer-events-none absolute -bottom-6 left-4 font-heading text-[6.5rem] leading-none font-black text-foreground/[0.05] select-none sm:text-[9rem]"
+          className="pointer-events-none absolute bottom-24 left-1/2 -translate-x-1/2 font-heading text-[4.5rem] leading-none font-black tracking-tight whitespace-nowrap text-foreground/[0.09] select-none sm:text-[7.5rem]"
         >
-          ক্যাটারপ্রো
+          CATERPRO
         </span>
 
         <div className="relative mx-auto max-w-7xl px-4 pt-14 pb-20 sm:px-6 lg:px-8 lg:pt-24 lg:pb-28">
