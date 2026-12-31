@@ -13,6 +13,12 @@ const nextConfig: NextConfig = {
         hostname: "www.tbsnews.net",
         pathname: "/**",
       },
+      {
+        // ImgBB CDN — manager package uploads are served from i.ibb.co
+        protocol: "https",
+        hostname: "i.ibb.co",
+        pathname: "/**",
+      },
     ],
   },
 }

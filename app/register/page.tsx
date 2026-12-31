@@ -205,6 +205,55 @@ function RegisterFormContent() {
         </div>
       </aside>
 
+      {/* Right branding rail, mirrored so the form stays centered */}
+      <aside className="absolute inset-y-0 right-0 z-0 hidden w-[22rem] flex-col justify-between overflow-hidden border-l border-white/10 bg-brand-navy p-10 text-brand-cream xl:flex">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -bottom-24 -right-24 h-[24rem] w-[24rem] rounded-t-[12rem] border border-brand-amber/25"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-20 -left-16 h-[22rem] w-[22rem] rounded-full bg-brand-amber/10 blur-3xl"
+        />
+
+        <div className="relative">
+          <p className="font-serif text-sm italic text-brand-cream/70">
+            Why hosts choose CaterPro
+          </p>
+          <h2 className="mt-3 font-heading text-2xl font-extrabold leading-tight text-brand-cream xl:text-3xl">
+            Great food.{" "}
+            <span className="font-serif text-[1.1em] font-medium italic text-brand-amber">
+              Zero fuss.
+            </span>
+          </h2>
+          <p className="mt-4 max-w-[18rem] text-sm leading-relaxed text-brand-cream/70">
+            From first quote to final payment, your event stays on one clear
+            timeline with the caterer who confirmed it.
+          </p>
+
+          <ul className="mt-8 space-y-3.5">
+            {MANAGER_BENEFITS.map((item) => (
+              <li key={item} className="flex items-start gap-3">
+                <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-amber/15 text-brand-amber">
+                  <Check className="size-3.5" />
+                </span>
+                <span className="text-sm leading-relaxed text-brand-cream/85">
+                  {item}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="relative flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-4">
+          <BadgeCheck className="mt-0.5 size-5 shrink-0 text-brand-amber" />
+          <p className="text-xs leading-relaxed text-brand-cream/70">
+            Built for Bangladesh: bKash, Nagad, and card payments, with no
+            upfront fee and verification for every partner.
+          </p>
+        </div>
+      </aside>
+
       {/* Form */}
       <main className="relative z-10 flex min-h-screen items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
         <motion.div

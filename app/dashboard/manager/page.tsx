@@ -10,6 +10,8 @@ import {
   ChefHat,
   ClipboardList,
   DollarSign,
+  ImagePlus,
+  Loader2,
   LayoutDashboard,
   Package,
   Pencil,
@@ -33,7 +35,7 @@ import {
 import { RoleGuard } from "@/components/role-guard"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { authClient } from "@/lib/auth-client"
-import { apiFetch } from "@/lib/api-client"
+import { API_BASE_URL, apiFetch, getAuthJwt } from "@/lib/api-client"
 import type { ManagerAnalyticsResponse } from "@/lib/analytics"
 import {
   type BookingRecord,
@@ -205,6 +207,9 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
   const [pkgMax, setPkgMax] = React.useState(300)
   const [pkgShort, setPkgShort] = React.useState("")
   const [pkgImage, setPkgImage] = React.useState("")
+  const [pkgImagePreview, setPkgImagePreview] = React.useState("")
+  const [isUploadingPkgImage, setIsUploadingPkgImage] = React.useState(false)
+  const [pkgImageError, setPkgImageError] = React.useState("")
   const [pkgStatus, setPkgStatus] = React.useState<"active" | "draft">("active")
   const [pkgError, setPkgError] = React.useState("")
   const [menuRows, setMenuRows] = React.useState<MenuRow[]>([blankMenuRow()])
@@ -423,6 +428,47 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
     setEditingPackage(null)
   }
 
+  const handlePkgImageFile = async (file: File | undefined) => {
+    if (!file) return
+    setPkgImageError("")
+    if (!file.type.startsWith("image/")) {
+      setPkgImageError("Please choose an image file (PNG, JPG, WebP).")
+      return
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setPkgImageError("Image is larger than 10 MB. Please choose a smaller image.")
+      return
+    }
+
+    const localPreview = URL.createObjectURL(file)
+    setPkgImagePreview(localPreview)
+    setIsUploadingPkgImage(true)
+    try {
+      const form = new FormData()
+      form.append("image", file)
+      const jwt = await getAuthJwt()
+      const res = await fetch(`${API_BASE_URL}/api/uploads/imgbb`, {
+        method: "POST",
+        credentials: "include",
+        headers: jwt ? { Authorization: `Bearer ${jwt}` } : {},
+        body: form,
+      })
+      const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string }
+      if (!res.ok || !body.url) {
+        throw new Error(body.error || "Image upload failed. Please try again.")
+      }
+      setPkgImage(body.url)
+      setPkgImagePreview(body.url)
+      URL.revokeObjectURL(localPreview)
+    } catch (error) {
+      setPkgImageError(
+        error instanceof Error ? error.message : "Image upload failed. Please try again."
+      )
+    } finally {
+      setIsUploadingPkgImage(false)
+    }
+  }
+
   const handleCreatePackage = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setPkgError("")
@@ -484,6 +530,8 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
     setPkgTitle("")
     setPkgShort("")
     setPkgImage("")
+    setPkgImagePreview("")
+    setPkgImageError("")
     setMenuRows([blankMenuRow()])
     setShowCreatePackage(false)
   }
@@ -872,79 +920,125 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                 </Button>
               </div>
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <input
-                  type="text"
-                  required
-                  value={pkgTitle}
-                  onChange={(e) => setPkgTitle(e.target.value)}
-                  placeholder="Package Title"
-                  className="h-10 rounded-xl border border-input bg-background px-3.5 text-sm"
-                />
-                <select
-                  value={pkgCategory || activeCategories[0]?.name || ""}
-                  onChange={(e) =>
-                    setPkgCategory(e.target.value as PackageCategory)
-                  }
-                  required
-                  className="h-10 rounded-xl border border-input bg-background px-3.5 text-sm"
-                >
+                <div className="space-y-1.5">
+                  <label htmlFor="pkg-title" className="text-xs font-bold tracking-wide text-foreground uppercase">
+                    Package Title *
+                  </label>
+                  <input
+                    id="pkg-title"
+                    type="text"
+                    required
+                    value={pkgTitle}
+                    onChange={(e) => setPkgTitle(e.target.value)}
+                    placeholder="e.g. Wedding Catering in Dhaka (Premium)"
+                    className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="pkg-category" className="text-xs font-bold tracking-wide text-foreground uppercase">
+                    Catering Category *
+                  </label>
+                  <select
+                    id="pkg-category"
+                    value={pkgCategory || activeCategories[0]?.name || ""}
+                    onChange={(e) =>
+                      setPkgCategory(e.target.value as PackageCategory)
+                    }
+                    required
+                    className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm"
+                  >
                   {activeCategories.length === 0 ? (
                     <option value="">No active categories yet</option>
-                  ) : (
-                    activeCategories.map((cat) => (
-                      <option key={cat.id} value={cat.name}>
-                        {cat.name}
-                      </option>
-                    ))
-                  )}
-                </select>
-                <input
-                  type="text"
-                  required
-                  value={pkgCity}
-                  onChange={(e) => setPkgCity(e.target.value)}
-                  placeholder="City / District (e.g. Dhaka)"
-                  className="h-10 rounded-xl border border-input bg-background px-3.5 text-sm"
-                />
-                <input
-                  type="number"
-                  required
-                  min={10}
-                  value={pkgPrice}
-                  onChange={(e) => setPkgPrice(Number(e.target.value))}
-                  placeholder="Price per guest (৳ BDT)"
-                  className="h-10 rounded-xl border border-input bg-background px-3.5 font-mono text-sm"
-                />
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  value={pkgFee}
-                  onChange={(e) => setPkgFee(Number(e.target.value))}
-                  placeholder="Service Fee (৳ BDT)"
-                  className="h-10 rounded-xl border border-input bg-background px-3.5 font-mono text-sm"
-                />
-                <input
-                  type="number"
-                  required
-                  min={5}
-                  value={pkgMin}
-                  onChange={(e) => setPkgMin(Number(e.target.value))}
-                  placeholder="Min Guests"
-                  className="h-10 rounded-xl border border-input bg-background px-3.5 font-mono text-sm"
-                />
-                <input
-                  type="number"
-                  required
-                  min={10}
-                  value={pkgMax}
-                  onChange={(e) => setPkgMax(Number(e.target.value))}
-                  placeholder="Max Guests"
-                  className="h-10 rounded-xl border border-input bg-background px-3.5 font-mono text-sm"
-                />
+                    ) : (
+                      activeCategories.map((cat) => (
+                        <option key={cat.id} value={cat.name}>
+                          {cat.name}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="pkg-city" className="text-xs font-bold tracking-wide text-foreground uppercase">
+                    City / District *
+                  </label>
+                  <input
+                    id="pkg-city"
+                    type="text"
+                    required
+                    value={pkgCity}
+                    onChange={(e) => setPkgCity(e.target.value)}
+                    placeholder="e.g. Dhaka"
+                    className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="pkg-price" className="text-xs font-bold tracking-wide text-foreground uppercase">
+                    Price Per Person (BDT) *
+                  </label>
+                  <input
+                    id="pkg-price"
+                    type="number"
+                    required
+                    min={10}
+                    value={pkgPrice}
+                    onChange={(e) => setPkgPrice(Number(e.target.value))}
+                    placeholder="e.g. 650"
+                    className="h-10 w-full rounded-xl border border-input bg-background px-3.5 font-mono text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="pkg-fee" className="text-xs font-bold tracking-wide text-foreground uppercase">
+                    Service Fee (BDT) *
+                  </label>
+                  <input
+                    id="pkg-fee"
+                    type="number"
+                    required
+                    min={0}
+                    value={pkgFee}
+                    onChange={(e) => setPkgFee(Number(e.target.value))}
+                    placeholder="e.g. 5000"
+                    className="h-10 w-full rounded-xl border border-input bg-background px-3.5 font-mono text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="pkg-min" className="text-xs font-bold tracking-wide text-foreground uppercase">
+                    Minimum Guests *
+                  </label>
+                  <input
+                    id="pkg-min"
+                    type="number"
+                    required
+                    min={5}
+                    value={pkgMin}
+                    onChange={(e) => setPkgMin(Number(e.target.value))}
+                    placeholder="e.g. 30"
+                    className="h-10 w-full rounded-xl border border-input bg-background px-3.5 font-mono text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="pkg-max" className="text-xs font-bold tracking-wide text-foreground uppercase">
+                    Maximum Guests *
+                  </label>
+                  <input
+                    id="pkg-max"
+                    type="number"
+                    required
+                    min={10}
+                    value={pkgMax}
+                    onChange={(e) => setPkgMax(Number(e.target.value))}
+                    placeholder="e.g. 300"
+                    className="h-10 w-full rounded-xl border border-input bg-background px-3.5 font-mono text-sm"
+                  />
+                </div>
               </div>
-              <div className="mt-4">
+              <div className="mt-4 space-y-1.5">
+                <label htmlFor="pkg-short" className="text-xs font-bold tracking-wide text-foreground uppercase">
+                  Short Description
+                </label>
                 <input
+                  id="pkg-short"
                   type="text"
                   value={pkgShort}
                   onChange={(e) => setPkgShort(e.target.value)}
@@ -953,22 +1047,104 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                 />
               </div>
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <input
-                  type="url"
-                  value={pkgImage}
-                  onChange={(e) => setPkgImage(e.target.value)}
-                  placeholder="Package image URL (optional — auto by category)"
-                  className="h-10 rounded-xl border border-input bg-background px-3.5 text-sm"
-                />
-                <select
-                  value={pkgStatus}
-                  onChange={(e) => setPkgStatus(e.target.value as "active" | "draft")}
-                  aria-label="Package visibility"
-                  className="h-10 rounded-xl border border-input bg-background px-3.5 text-sm"
-                >
-                  <option value="active">Active (visible to customers)</option>
-                  <option value="draft">Draft (hidden)</option>
-                </select>
+                <div className="space-y-2">
+                  <span className="block text-xs font-bold tracking-wide text-foreground uppercase">
+                    Package Image
+                  </span>
+                  <label
+                    htmlFor="pkg-image-upload"
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault()
+                      void handlePkgImageFile(e.dataTransfer.files?.[0])
+                    }}
+                    className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-border bg-muted/30 p-3 transition-colors hover:border-primary/50 hover:bg-accent/40"
+                  >
+                    {pkgImagePreview ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={pkgImagePreview}
+                        alt="Package preview"
+                        className="h-14 w-20 shrink-0 rounded-lg border border-border object-cover"
+                      />
+                    ) : (
+                      <span className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
+                        {isUploadingPkgImage ? (
+                          <Loader2 className="size-6 animate-spin" />
+                        ) : (
+                          <ImagePlus className="size-6" />
+                        )}
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold text-foreground">
+                        {isUploadingPkgImage
+                          ? "Uploading image…"
+                          : pkgImagePreview
+                            ? "Image ready — click to change"
+                            : "Upload package image"}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        Drag &amp; drop or click — PNG/JPG/WebP up to 10 MB, or paste a URL below.
+                      </span>
+                    </span>
+                    {pkgImagePreview && !isUploadingPkgImage && (
+                      <button
+                        type="button"
+                        aria-label="Remove uploaded image"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          setPkgImagePreview("")
+                          setPkgImage("")
+                          setPkgImageError("")
+                        }}
+                        className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        <X className="size-4" />
+                      </button>
+                    )}
+                  </label>
+                  <input
+                    id="pkg-image-upload"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    className="hidden"
+                    onChange={(e) => {
+                      void handlePkgImageFile(e.target.files?.[0])
+                      e.target.value = ""
+                    }}
+                  />
+                  {pkgImageError && (
+                    <p role="alert" className="text-xs font-medium text-destructive">
+                      {pkgImageError}
+                    </p>
+                  )}
+                  <input
+                    type="url"
+                    value={pkgImage}
+                    onChange={(e) => {
+                      setPkgImage(e.target.value)
+                      setPkgImagePreview(e.target.value)
+                    }}
+                    placeholder="…or paste image URL (optional — auto by category)"
+                    aria-label="Package image URL"
+                    className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="pkg-status" className="text-xs font-bold tracking-wide text-foreground uppercase">
+                    Visibility
+                  </label>
+                  <select
+                    id="pkg-status"
+                    value={pkgStatus}
+                    onChange={(e) => setPkgStatus(e.target.value as "active" | "draft")}
+                    className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm"
+                  >
+                    <option value="active">Active (visible to customers)</option>
+                    <option value="draft">Draft (hidden)</option>
+                  </select>
+                </div>
               </div>
               <div className="mt-4">
                 <MenuRowsEditor rows={menuRows} onChange={setMenuRows} />
@@ -979,8 +1155,11 @@ function ManagerDashboardContent({ initialTab = "overview" }: { initialTab?: str
                 </p>
               )}
               <div className="mt-4">
-                <Button type="submit" disabled={activeCategories.length === 0}>
-                  Publish Package
+                <Button
+                  type="submit"
+                  disabled={activeCategories.length === 0 || isUploadingPkgImage}
+                >
+                  {isUploadingPkgImage ? "Uploading image…" : "Publish Package"}
                 </Button>
               </div>
             </form>
