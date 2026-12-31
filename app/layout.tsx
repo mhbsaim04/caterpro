@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google"
 
+import { AiChatWidget } from "@/components/ai-chat-widget"
 import { AuthProvider } from "@/components/auth-provider"
 import { CaterProDataProvider } from "@/components/caterpro-data-provider"
 import { Footer } from "@/components/footer"
@@ -56,6 +57,7 @@ export default function RootLayout({
                 <Navbar />
                 <main className="flex-1">{children}</main>
                 <Footer />
+                <AiChatWidget />
               </CaterProDataProvider>
             </AuthProvider>
           </ToastProvider>

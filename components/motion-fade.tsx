@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { motion } from "motion/react"
+import { motion, useReducedMotion } from "motion/react"
 
 export function MotionFade({
   children,
@@ -12,12 +12,18 @@ export function MotionFade({
   delay?: number
   className?: string
 }) {
+  const prefersReducedMotion = useReducedMotion()
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.15 }}
-      transition={{ duration: 0.35, delay, ease: "easeOut" }}
+      transition={
+        prefersReducedMotion
+          ? { duration: 0 }
+          : { duration: 0.35, delay, ease: "easeOut" }
+      }
       className={className}
     >
       {children}

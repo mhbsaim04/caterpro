@@ -19,17 +19,18 @@ import {
   Quote,
   Search,
   ShieldCheck,
-  Sparkles,
   Star,
   Users,
   UtensilsCrossed,
 } from "lucide-react"
 
+import { motion, useReducedMotion } from "motion/react"
+
 import { useCaterProData } from "@/components/caterpro-data-provider"
 import { MotionFade } from "@/components/motion-fade"
 import { PackageCard } from "@/components/package-card"
 import { buttonVariants } from "@/components/ui/button"
-import type { Testimonial } from "@/lib/caterpro-data"
+import { formatBDT, type Testimonial } from "@/lib/caterpro-data"
 import { cn } from "@/lib/utils"
 
 const HERO_HIGHLIGHTS = [
@@ -151,6 +152,42 @@ const STAKEHOLDER_CARDS = [
   },
 ] as const
 
+function SectionHeading({
+  eyebrow,
+  title,
+  description,
+  align = "center",
+}: {
+  eyebrow: string
+  title: React.ReactNode
+  description?: string
+  align?: "left" | "center"
+}) {
+  const centered = align === "center"
+  return (
+    <div className={cn("max-w-2xl", centered && "mx-auto text-center")}>
+      <p
+        className={cn(
+          "flex items-center gap-2.5 text-xs font-bold tracking-[0.22em] text-primary uppercase",
+          centered && "justify-center"
+        )}
+      >
+        <span className="h-px w-8 bg-primary" aria-hidden />
+        {eyebrow}
+        {centered && <span className="h-px w-8 bg-primary" aria-hidden />}
+      </p>
+      <h2 className="mt-3 font-heading text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">
+        {title}
+      </h2>
+      {description && (
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
+          {description}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function FeaturedPackagesSkeleton() {
   return (
     <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3" aria-busy="true">
@@ -177,8 +214,20 @@ function FeaturedPackagesSkeleton() {
 }
 
 function TestimonialCard({ testimonial }: { testimonial: Testimonial }) {
+  const initials = testimonial.author
+    .split(/\s+/)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase()
   return (
-    <figure className="flex h-full flex-col justify-between rounded-2xl border border-border bg-card p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-md">
+    <figure className="group relative flex h-full flex-col justify-between overflow-hidden rounded-3xl border border-border bg-card p-7 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl">
+      <span
+        aria-hidden
+        className="absolute -top-3 right-4 font-serif text-7xl leading-none font-black text-primary/10 select-none"
+      >
+        &ldquo;
+      </span>
       <div>
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-0.5" aria-label={`${testimonial.rating} out of 5 stars`}>
@@ -194,17 +243,24 @@ function TestimonialCard({ testimonial }: { testimonial: Testimonial }) {
               />
             ))}
           </span>
-          <Quote className="size-5 text-primary/40" />
+          <Quote className="size-5 text-primary/40 transition-transform duration-300 group-hover:scale-110" />
         </div>
-        <blockquote className="mt-4 text-sm leading-relaxed text-foreground">
+        <blockquote className="mt-4 font-serif text-[15px] leading-relaxed text-foreground italic">
           &ldquo;{testimonial.comment}&rdquo;
         </blockquote>
       </div>
-      <figcaption className="mt-5 border-t border-border pt-4">
-        <p className="text-sm font-semibold text-foreground">{testimonial.author}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {testimonial.eventType} · {testimonial.packageTitle}
-        </p>
+      <figcaption className="mt-6 flex items-center gap-3 border-t border-border pt-4">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-amber-400 text-xs font-bold text-white shadow-sm">
+          {initials}
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-bold text-foreground">
+            {testimonial.author}
+          </span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {testimonial.eventType} · {testimonial.packageTitle}
+          </span>
+        </span>
       </figcaption>
     </figure>
   )
@@ -212,6 +268,8 @@ function TestimonialCard({ testimonial }: { testimonial: Testimonial }) {
 
 export default function HomePage() {
   const { packages, categories, testimonials, isLoading } = useCaterProData()
+  const prefersReducedMotion = useReducedMotion()
+  const [ctaHovered, setCtaHovered] = React.useState(false)
 
   const activeCategories = React.useMemo(
     () => categories.filter((cat) => cat.active),
@@ -226,139 +284,385 @@ export default function HomePage() {
     ].slice(0, 3)
   }, [packages])
 
+  const livePackage = featuredPackages[0]
+  const liveMenuItems = React.useMemo(
+    () =>
+      (livePackage?.menuSections ?? [])
+        .flatMap((section) =>
+          section.items.map((item) => (typeof item === "string" ? item : item.name))
+        )
+        .slice(0, 3),
+    [livePackage]
+  )
+
+  const heroStats = React.useMemo(() => {
+    const active = packages.filter((pkg) => pkg.status === "active")
+    const caterers = [...new Map(active.map((pkg) => [pkg.catererName, pkg])).values()]
+    return {
+      catererCount: caterers.length,
+      startingPrice:
+        active.length > 0 ? Math.min(...active.map((pkg) => pkg.pricePerGuest)) : null,
+      reviewCount: active.reduce((sum, pkg) => sum + (pkg.reviewCount || 0), 0),
+      initials: caterers
+        .slice(0, 4)
+        .map((pkg) =>
+          pkg.catererName
+            .split(/\s+/)
+            .map((word) => word[0])
+            .slice(0, 2)
+            .join("")
+            .toUpperCase()
+        ),
+    }
+  }, [packages])
+
   return (
     <div className="flex flex-col">
       {/* 1. Hero Section */}
       <section className="relative overflow-hidden border-b border-border bg-brand-cream dark:bg-background">
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-18 lg:px-8 lg:py-22">
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-10">
-            <MotionFade className="flex flex-col items-start lg:col-span-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-accent px-3.5 py-1.5 text-xs font-semibold tracking-wide text-accent-foreground">
-                <Sparkles className="size-3.5 text-primary" />
-                <span>Bangladesh&apos;s Centralized Catering Marketplace</span>
+        {/* Oversized arch outlines, a quiet counterpoint to the photography */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-56 top-0 h-[40rem] w-[40rem] rounded-t-[20rem] border border-brand-amber/20 dark:border-orange-300/15"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-32 top-24 h-[28rem] w-[28rem] rounded-t-[14rem] border border-brand-amber/10 dark:border-orange-300/10"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -bottom-48 -left-40 h-[26rem] w-[26rem] rounded-full bg-brand-amber/10 blur-3xl dark:bg-orange-500/10"
+        />
+
+        <div className="relative mx-auto max-w-7xl px-4 pt-14 pb-20 sm:px-6 lg:px-8 lg:pt-24 lg:pb-28">
+          <div className="grid grid-cols-1 items-center gap-14 lg:grid-cols-12 lg:gap-10">
+            <MotionFade className="relative z-10 min-w-0 lg:col-span-6">
+              <div className="mb-6 flex items-center gap-3">
+                <span aria-hidden className="h-px w-10 bg-brand-amber" />
+                <p className="text-[11px] font-bold tracking-[0.24em] text-primary uppercase">
+                  Bangladesh&apos;s event catering, curated
+                </p>
               </div>
 
-              <h1 className="mt-5 font-heading text-4xl font-extrabold tracking-tight text-foreground sm:text-5xl lg:text-[3.35rem] lg:leading-[1.1]">
-                Memorable Events Start With{" "}
-                <span className="text-primary">Seamless Catering</span>
+              <h1 className="font-heading text-[2.6rem] leading-[1.02] font-extrabold tracking-tight text-foreground sm:text-5xl lg:text-[3.65rem] xl:text-[4.1rem]">
+                <motion.span
+                  className="block"
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 22 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  Every occasion,
+                </motion.span>
+                <motion.span
+                  className="relative mt-1 block w-fit max-w-full font-serif text-[1.18em] font-medium italic text-brand-navy"
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 22 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.12, duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  plated with care.
+                  <motion.svg
+                    aria-hidden
+                    viewBox="0 0 320 18"
+                    preserveAspectRatio="none"
+                    className="absolute -bottom-1 left-0 h-3 w-full text-brand-amber"
+                  >
+                    <motion.path
+                      d="M4 12 C 90 4, 230 4, 316 11"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      initial={prefersReducedMotion ? false : { pathLength: 0 }}
+                      animate={{ pathLength: 1 }}
+                      transition={{ delay: 0.5, duration: 0.8, ease: "easeOut" }}
+                    />
+                  </motion.svg>
+                </motion.span>
               </h1>
 
-              <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                CaterPro connects event hosts across Bangladesh with trusted
-                catering businesses on one unified platform. Compare fixed-price
-                packages in BDT, coordinate menus, and pay via bKash, Nagad, or
-                card once your event is delivered.
+              <p className="mt-6 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+                CaterPro connects event hosts with trusted caterers across
+                Bangladesh. Compare fixed-price packages in BDT, coordinate your
+                menu, and pay via bKash, Nagad, or card — only after delivery.
               </p>
 
               <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
                 <Link
                   href="/packages"
+                  onMouseEnter={() => setCtaHovered(true)}
+                  onMouseLeave={() => setCtaHovered(false)}
+                  onFocus={() => setCtaHovered(true)}
+                  onBlur={() => setCtaHovered(false)}
                   className={cn(
                     buttonVariants({ variant: "default", size: "xl" }),
-                    "w-full sm:w-auto"
+                    "w-full bg-brand-amber shadow-lg shadow-brand-amber/25 sm:w-auto"
                   )}
                 >
-                  Explore Catering Services
-                  <ArrowRight className="size-4.5" />
-                </Link>
-
-                <Link
-                  href="#featured"
-                  className={cn(
-                    buttonVariants({ variant: "outline", size: "xl" }),
-                    "w-full bg-card sm:w-auto"
-                  )}
-                >
-                  View Featured Packages
+                  Explore catering services
+                  <motion.span
+                    aria-hidden
+                    initial={false}
+                    animate={
+                      prefersReducedMotion
+                        ? { opacity: 0, x: 0 }
+                        : ctaHovered
+                          ? { opacity: 1, x: 0 }
+                          : { opacity: 0, x: -6 }
+                    }
+                    transition={{ duration: 0.2, ease: "easeOut" }}
+                    className="inline-flex"
+                  >
+                    <ArrowRight className="size-4.5" />
+                  </motion.span>
                 </Link>
 
                 <Link
                   href="/register?role=manager"
                   className={cn(
                     buttonVariants({ variant: "outline", size: "xl" }),
-                    "w-full bg-card sm:w-auto"
+                    "w-full bg-white/70 backdrop-blur sm:w-auto dark:bg-card"
                   )}
                 >
-                  Become a Catering Partner
+                  Become a catering partner
                 </Link>
               </div>
 
-              <div className="mt-10 grid w-full grid-cols-1 gap-4 border-t border-border pt-7 sm:grid-cols-3">
+              <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
+                <div className="flex -space-x-2.5">
+                  {(heroStats.initials.length > 0 ? heroStats.initials : ["C", "P"]).map(
+                    (initials, i) => (
+                      <span
+                        key={`${initials}-${i}`}
+                        className="flex size-9 items-center justify-center rounded-full border-2 border-background bg-brand-navy text-[11px] font-bold text-white"
+                      >
+                        {initials}
+                      </span>
+                    )
+                  )}
+                </div>
+                <div className="text-xs leading-tight">
+                  <span className="flex items-center gap-1 font-semibold text-foreground">
+                    <span className="flex text-amber-500">
+                      {[0, 1, 2, 3, 4].map((i) => (
+                        <Star key={i} className="size-3 fill-current" />
+                      ))}
+                    </span>
+                    {heroStats.reviewCount > 0
+                      ? `${heroStats.reviewCount} verified reviews`
+                      : "Trusted across Bangladesh"}
+                  </span>
+                  <span className="mt-0.5 block text-muted-foreground">
+                    {heroStats.catererCount > 0
+                      ? `${heroStats.catererCount} vetted caterers · ${packages.filter((p) => p.status === "active").length} live packages`
+                      : "Weddings · Corporate · Family events"}
+                  </span>
+                </div>
+                {heroStats.startingPrice != null && (
+                  <>
+                    <span
+                      aria-hidden
+                      className="hidden h-8 w-px bg-border sm:block"
+                    />
+                    <p className="text-xs leading-tight text-muted-foreground">
+                      Packages from{" "}
+                      <span className="font-mono font-bold text-foreground">
+                        {formatBDT(heroStats.startingPrice)}
+                      </span>{" "}
+                      per guest
+                    </p>
+                  </>
+                )}
+              </div>
+
+              <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {HERO_HIGHLIGHTS.map((item) => {
                   const Icon = item.icon
                   return (
-                    <div key={item.label} className="flex flex-col gap-1.5">
-                      <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                        <Icon className="size-4 shrink-0 text-primary" />
-                        <span>{item.label}</span>
-                      </div>
-                      <p className="text-xs leading-relaxed text-muted-foreground">
-                        {item.detail}
-                      </p>
+                    <div key={item.label} className="flex gap-3 border-l-2 border-brand-amber/40 pl-3 transition-transform duration-300 hover:-translate-y-0.5">
+                      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-navy text-white">
+                        <Icon className="size-4" />
+                      </span>
+                      <span>
+                        <span className="block text-[13px] font-bold leading-snug text-foreground">
+                          {item.label}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] leading-relaxed text-muted-foreground">
+                          {item.detail}
+                        </span>
+                      </span>
                     </div>
                   )
                 })}
               </div>
             </MotionFade>
 
-            <MotionFade delay={0.08} className="lg:col-span-6">
-              <div className="grid grid-cols-12 gap-4">
-                <div className="relative col-span-12 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-                  <div className="relative aspect-[4/3] w-full">
+            <MotionFade delay={0.1} className="relative min-w-0 lg:col-span-6">
+              <div className="relative mx-auto max-w-md lg:max-w-none">
+                {/* Offset frame */}
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-5 -top-6 bottom-10 rounded-t-[8rem] rounded-b-[2rem] border border-brand-amber/25 dark:border-orange-300/20"
+                />
+
+                {/* Main photo — arch with clip reveal */}
+                <motion.div
+                  className="relative overflow-hidden rounded-t-[7rem] rounded-b-3xl border border-border bg-card shadow-2xl"
+                  initial={
+                    prefersReducedMotion
+                      ? false
+                      : { clipPath: "inset(0% 0% 100% 0%)", scale: 1.05 }
+                  }
+                  animate={{ clipPath: "inset(0% 0% 0% 0%)", scale: 1 }}
+                  transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <div className="relative aspect-[4/5] w-full sm:aspect-[5/6] lg:aspect-[4/5]">
                     <Image
                       src="/images/hero-banquet.jpg"
                       alt="CaterPro full-service banquet table setup with gourmet dishes and floral decor"
                       fill
                       priority
-                      sizes="(max-width: 1024px) 100vw, 50vw"
+                      sizes="(max-width: 1024px) 90vw, 45vw"
                       className="object-cover"
                     />
                   </div>
-                </div>
+                </motion.div>
 
-                <div className="col-span-12 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-                    <div className="relative aspect-4/3 w-full">
-                      <Image
-                        src="/images/hero-plated.jpg"
-                        alt="Chef plating gourmet catering courses with fresh microgreens"
-                        fill
-                        sizes="(max-width: 640px) 100vw, 25vw"
-                        className="object-cover"
-                      />
-                    </div>
+                {/* Second photo — small plated card tucked into the arch corner */}
+                <motion.div
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 18, rotate: 4 }}
+                  animate={{ opacity: 1, y: 0, rotate: 3 }}
+                  transition={{ delay: 0.5, duration: 0.6, ease: "easeOut" }}
+                  className="absolute right-4 -bottom-6 z-10 hidden w-36 overflow-hidden rounded-xl border-[6px] border-white bg-white shadow-xl sm:block lg:right-6 lg:-bottom-8"
+                >
+                  <div className="relative aspect-[4/3] w-full">
+                    <Image
+                      src="/images/hero-plated.jpg"
+                      alt="Chef plating gourmet catering courses with fresh microgreens"
+                      fill
+                      sizes="144px"
+                      className="object-cover"
+                    />
                   </div>
+                  <p className="bg-white px-2 py-1.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                    Plated to order
+                  </p>
+                </motion.div>
 
-                  <div className="flex h-full flex-col justify-between rounded-2xl border border-border bg-card p-5 shadow-sm">
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold tracking-wider text-primary uppercase">
-                          Booking Workflow
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                          <CheckCircle2 className="size-3" />
-                          Verified
-                        </span>
+                {/* Live package card, overlapping the arch */}
+                <motion.div
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.6, duration: 0.55, ease: "easeOut" }}
+                  className="relative z-20 -bottom-6 -left-2 w-[min(84%,22rem)] sm:-bottom-8 sm:-left-6 lg:absolute lg:bottom-8 lg:left-6"
+                >
+                  <motion.div
+                    animate={prefersReducedMotion ? undefined : { y: [0, -6, 0] }}
+                    transition={
+                      prefersReducedMotion
+                        ? undefined
+                        : { duration: 4, repeat: Infinity, ease: "easeInOut" }
+                    }
+                    className="rounded-2xl border border-white/70 bg-white/85 p-4 shadow-2xl backdrop-blur-xl dark:border-border dark:bg-card/90"
+                  >
+                    {livePackage ? (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold text-foreground">
+                            <ChefHat className="size-4 shrink-0 text-brand-amber" />
+                            <span className="truncate">{livePackage.catererName}</span>
+                          </span>
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-accent-foreground">
+                            <Star className="size-3 fill-amber-500 text-amber-500" />
+                            {livePackage.rating.toFixed(1)}
+                            <span className="font-medium text-muted-foreground">
+                              ({livePackage.reviewCount})
+                            </span>
+                          </span>
+                        </div>
+                        <h2 className="mt-2 line-clamp-1 font-serif text-lg leading-snug font-bold text-foreground italic">
+                          {livePackage.title}
+                        </h2>
+                        <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                          {liveMenuItems.map((item) => (
+                            <li key={item} className="flex items-start gap-1.5">
+                              <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-brand-amber" />
+                              <span className="line-clamp-1">{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <div className="mt-3 flex items-end justify-between gap-3 border-t border-border pt-3">
+                          <div>
+                            <span className="block text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                              Fixed price
+                            </span>
+                            <span className="font-mono text-base font-extrabold text-foreground">
+                              {formatBDT(livePackage.pricePerGuest)}
+                              <span className="text-[11px] font-medium text-muted-foreground">
+                                {" "}
+                                / person
+                              </span>
+                            </span>
+                          </div>
+                          <span className="inline-flex items-center gap-1.5 text-right text-[11px] leading-tight font-medium text-muted-foreground">
+                            <CreditCard className="size-3.5 shrink-0 text-brand-amber" />
+                            Pay only after delivery
+                          </span>
+                        </div>
+                      </>
+                    ) : isLoading ? (
+                      <div className="space-y-3" aria-busy="true">
+                        <div className="h-4 w-2/3 animate-pulse rounded-md bg-muted" />
+                        <div className="h-6 w-4/5 animate-pulse rounded-md bg-muted" />
+                        <div className="h-3 w-full animate-pulse rounded-md bg-muted" />
+                        <div className="h-3 w-5/6 animate-pulse rounded-md bg-muted" />
+                        <div className="h-6 w-1/3 animate-pulse rounded-md bg-muted" />
                       </div>
-                      <h2 className="mt-2 font-heading text-base font-bold text-foreground">
-                        Book Now, Pay After Service
-                      </h2>
-                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                        Managers confirm availability first. Payment unlocks
-                        after your event is marked completed.
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        New verified packages from Bangladeshi caterers will appear here.
                       </p>
-                    </div>
-
-                    <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs font-medium text-foreground">
-                      <span className="inline-flex items-center gap-1.5">
-                        <CreditCard className="size-3.5 text-primary" />
-                        Confirmed &rarr; Completed &rarr; Paid
-                      </span>
-                    </div>
-                  </div>
-                </div>
+                    )}
+                  </motion.div>
+                </motion.div>
               </div>
             </MotionFade>
+          </div>
+        </div>
+
+        {/* Event ticker */}
+        <div className="relative overflow-hidden border-t border-border bg-brand-navy py-3.5 text-white">
+          <div
+            className={cn(
+              "flex w-max items-center gap-8 pr-8",
+              !prefersReducedMotion && "animate-marquee"
+            )}
+          >
+            {[
+              "Weddings",
+              "Corporate Events",
+              "Family Gatherings",
+              "Outdoor Events",
+              "Pay After Delivery",
+              "Verified Caterers",
+              "Transparent BDT Pricing",
+              "bKash · Nagad · Cards",
+              "Weddings",
+              "Corporate Events",
+              "Family Gatherings",
+              "Outdoor Events",
+              "Pay After Delivery",
+              "Verified Caterers",
+              "Transparent BDT Pricing",
+              "bKash · Nagad · Cards",
+            ].map((item, i) => (
+              <span
+                key={`${item}-${i}`}
+                className="flex items-center gap-8 text-sm font-bold tracking-[0.2em] whitespace-nowrap uppercase"
+              >
+                {item}
+                <Star className="size-3.5 fill-amber-400 text-amber-400" />
+              </span>
+            ))}
           </div>
         </div>
       </section>
@@ -366,21 +670,27 @@ export default function HomePage() {
       {/* 2. Featured Catering Packages (dynamic, from the database) */}
       <section
         id="featured"
-        className="scroll-mt-24 border-b border-border bg-muted/30 py-14 sm:py-18"
+        className="scroll-mt-24 border-b border-border bg-muted/30 bg-[radial-gradient(circle_at_1px_1px,rgba(234,88,12,0.10)_1px,transparent_0)] [background-size:22px_22px] py-16 lg:py-24"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-                Transparent Fixed Pricing
-              </p>
-              <h2 className="mt-1.5 font-heading text-2xl font-extrabold text-foreground sm:text-3xl">
-                Featured Catering Packages
-              </h2>
-            </div>
+          <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+            <SectionHeading
+              align="left"
+              eyebrow="Transparent Fixed Pricing"
+              title={
+                <>
+                  Featured{" "}
+                  <span className="font-serif text-primary italic">Catering</span> Packages
+                </>
+              }
+              description="Hand-picked packages from verified Bangladeshi caterers — fixed per-person pricing, full menus, no surprises."
+            />
             <Link
               href="/packages"
-              className={buttonVariants({ variant: "default", size: "default" })}
+              className={cn(
+                buttonVariants({ variant: "default", size: "lg" }),
+                "shrink-0 bg-gradient-to-r from-orange-600 to-amber-500 shadow-lg shadow-orange-600/20"
+              )}
             >
               All Catering Packages
               <ArrowRight className="size-4" />
@@ -436,21 +746,27 @@ export default function HomePage() {
       {/* 3. Popular Catering Categories */}
       <section
         id="categories"
-        className="scroll-mt-24 border-b border-border bg-background py-14 sm:py-18"
+        className="scroll-mt-24 border-b border-border bg-brand-cream/60 py-16 lg:py-24 dark:bg-background"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-                Tailored For Every Occasion
-              </p>
-              <h2 className="mt-1.5 font-heading text-2xl font-extrabold text-foreground sm:text-3xl">
-                Popular Catering Categories
-              </h2>
-            </div>
+          <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+            <SectionHeading
+              align="left"
+              eyebrow="Tailored For Every Occasion"
+              title={
+                <>
+                  Popular{" "}
+                  <span className="font-serif text-primary italic">Catering</span> Categories
+                </>
+              }
+              description="From grand weddings to intimate family gatherings — pick a category and explore live packages instantly."
+            />
             <Link
               href="/packages"
-              className={buttonVariants({ variant: "outline", size: "default" })}
+              className={cn(
+                buttonVariants({ variant: "outline", size: "lg" }),
+                "shrink-0 bg-card"
+              )}
             >
               View All Packages
               <ArrowRight className="size-4" />
@@ -458,18 +774,12 @@ export default function HomePage() {
           </div>
 
           {isLoading ? (
-            <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
+            <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
               {[0, 1, 2, 3].map((idx) => (
                 <div
                   key={idx}
-                  className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
-                >
-                  <div className="aspect-[4/3] w-full animate-pulse bg-muted" />
-                  <div className="space-y-2 p-5">
-                    <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
-                    <div className="h-3 w-full animate-pulse rounded bg-muted" />
-                  </div>
-                </div>
+                  className="h-72 w-full animate-pulse rounded-3xl bg-muted"
+                />
               ))}
             </div>
           ) : activeCategories.length === 0 ? (
@@ -482,7 +792,7 @@ export default function HomePage() {
               </p>
             </div>
           ) : (
-            <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {activeCategories.map((category, idx) => {
                 const packageCount = packages.filter(
                   (pkg) => pkg.category === category.name && pkg.status === "active"
@@ -494,34 +804,33 @@ export default function HomePage() {
                   <MotionFade key={category.id} delay={idx * 0.05} className="h-full">
                     <Link
                       href={`/packages?category=${encodeURIComponent(category.name)}`}
-                      className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-md"
+                      className="group relative block h-72 overflow-hidden rounded-3xl bg-muted shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
                     >
-                      <div className="relative aspect-[4/3] w-full overflow-hidden bg-muted">
-                        <Image
-                          src={imageSrc}
-                          alt={category.name}
-                          fill
-                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 20vw"
-                          className="object-cover transition-transform duration-300 group-hover:scale-[1.05]"
-                        />
-                        {packageCount > 0 && (
-                          <span className="absolute top-3 right-3 rounded-lg bg-brand-navy/90 px-2.5 py-1 text-[11px] font-semibold text-white">
-                            {packageCount} {packageCount === 1 ? "Package" : "Packages"}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-1 flex-col justify-between p-5">
-                        <div>
-                          <h3 className="font-heading text-base font-bold text-foreground group-hover:text-primary">
-                            {category.name}
-                          </h3>
-                          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                            {category.description}
-                          </p>
-                        </div>
-                        <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-primary">
+                      <Image
+                        src={imageSrc}
+                        alt={category.name}
+                        fill
+                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 20vw"
+                        className="object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                      {packageCount > 0 && (
+                        <span className="absolute top-3 right-3 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur">
+                          {packageCount} {packageCount === 1 ? "Package" : "Packages"}
+                        </span>
+                      )}
+                      <div className="absolute inset-x-0 bottom-0 p-5">
+                        <h3 className="font-heading text-xl font-extrabold text-white">
+                          {category.name}
+                        </h3>
+                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-white/85">
+                          {category.description}
+                        </p>
+                        <span className="mt-3 inline-flex items-center gap-2 text-xs font-bold text-amber-300">
                           Browse Packages
-                          <ArrowRight className="size-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
+                          <span className="flex size-6 items-center justify-center rounded-full bg-white text-foreground transition-transform duration-300 group-hover:translate-x-1">
+                            <ArrowRight className="size-3.5" />
+                          </span>
                         </span>
                       </div>
                     </Link>
@@ -536,49 +845,50 @@ export default function HomePage() {
       {/* 4. How CaterPro Works */}
       <section
         id="how-it-works"
-        className="scroll-mt-24 border-b border-border bg-muted/30 py-14 sm:py-18"
+        className="scroll-mt-24 border-b border-border bg-background py-16 lg:py-24"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-              Simple End-to-End Process
-            </p>
-            <h2 className="mt-1.5 font-heading text-2xl font-extrabold text-foreground sm:text-3xl">
-              How CaterPro Works
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
-              From discovery to dessert, booking professional catering takes
-              four simple steps.
-            </p>
-          </div>
+          <SectionHeading
+            eyebrow="Simple End-to-End Process"
+            title={
+              <>
+                How <span className="font-serif text-primary italic">CaterPro</span> Works
+              </>
+            }
+            description="From discovery to dessert, booking professional catering takes four simple steps."
+          />
 
-          <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {WORKFLOW_STEPS.map((item, idx) => {
-              const Icon = item.icon
-              return (
-                <MotionFade key={item.step} delay={idx * 0.08} className="h-full">
-                  <div className="group relative flex h-full flex-col rounded-2xl border border-border bg-card p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-md">
-                    {idx < WORKFLOW_STEPS.length - 1 && (
-                      <ArrowRight className="absolute top-1/2 -right-4 z-10 hidden size-5 -translate-y-1/2 text-primary/60 lg:block" />
-                    )}
-                    <div className="flex items-center justify-between">
-                      <span className="flex size-12 items-center justify-center rounded-2xl bg-accent text-primary transition-transform duration-300 group-hover:scale-110">
-                        <Icon className="size-6" />
-                      </span>
-                      <span className="font-mono text-2xl font-extrabold text-primary/25">
+          <div className="relative mt-12">
+            <div
+              aria-hidden
+              className="absolute top-16 right-[12%] left-[12%] hidden border-t-2 border-dashed border-primary/30 lg:block"
+            />
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {WORKFLOW_STEPS.map((item, idx) => {
+                const Icon = item.icon
+                return (
+                  <MotionFade key={item.step} delay={idx * 0.08} className="h-full">
+                    <div className="group relative flex h-full flex-col overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-primary/40 hover:shadow-xl">
+                      <span
+                        aria-hidden
+                        className="absolute -top-2 right-3 font-heading text-7xl font-black text-primary/[0.08] select-none"
+                      >
                         {item.step}
                       </span>
+                      <span className="relative flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-amber-400 text-white shadow-md shadow-orange-500/25 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
+                        <Icon className="size-6" />
+                      </span>
+                      <h3 className="relative mt-5 font-heading text-base font-bold text-foreground">
+                        {item.title}
+                      </h3>
+                      <p className="relative mt-2 text-sm leading-relaxed text-muted-foreground">
+                        {item.detail}
+                      </p>
                     </div>
-                    <h3 className="mt-5 font-heading text-base font-bold text-foreground">
-                      {item.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                      {item.detail}
-                    </p>
-                  </div>
-                </MotionFade>
-              )
-            })}
+                  </MotionFade>
+                )
+              })}
+            </div>
           </div>
         </div>
       </section>
@@ -586,35 +896,73 @@ export default function HomePage() {
       {/* 5. Why Choose CaterPro */}
       <section
         id="why-choose-us"
-        className="scroll-mt-24 border-b border-border bg-background py-14 sm:py-18"
+        className="scroll-mt-24 border-b border-border bg-brand-cream/60 py-16 lg:py-24 dark:bg-background"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-              The CaterPro Difference
-            </p>
-            <h2 className="mt-1.5 font-heading text-2xl font-extrabold text-foreground sm:text-3xl">
-              Why Choose CaterPro?
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
-              One centralized platform for discovering catering services,
-              managing bookings, and paying securely after your event.
-            </p>
-          </div>
+          <SectionHeading
+            eyebrow="The CaterPro Difference"
+            title={
+              <>
+                Why Choose <span className="font-serif text-primary italic">CaterPro?</span>
+              </>
+            }
+            description="One centralized platform for discovering catering services, managing bookings, and paying securely after your event."
+          />
 
-          <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {WHY_CHOOSE_US.map((item, idx) => {
               const Icon = item.icon
+              const featured = idx === 0
               return (
-                <MotionFade key={item.title} delay={idx * 0.05} className="h-full">
-                  <div className="group flex h-full flex-col rounded-2xl border border-border bg-card p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-md">
-                    <span className="flex size-12 items-center justify-center rounded-2xl bg-accent text-primary transition-transform duration-300 group-hover:scale-110">
+                <MotionFade
+                  key={item.title}
+                  delay={idx * 0.05}
+                  className={cn("h-full", featured && "md:col-span-2")}
+                >
+                  <div
+                    className={cn(
+                      "group relative flex h-full flex-col overflow-hidden rounded-3xl p-7 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl",
+                      featured
+                        ? "bg-brand-navy text-white"
+                        : "border border-border bg-card hover:border-primary/40"
+                    )}
+                  >
+                    {featured && (
+                      <>
+                        <span
+                          aria-hidden
+                          className="absolute -top-16 -right-16 size-48 rounded-full bg-orange-500/20 blur-2xl"
+                        />
+                        <span
+                          aria-hidden
+                          className="absolute -right-8 -bottom-20 size-44 rounded-full border-[14px] border-white/5"
+                        />
+                      </>
+                    )}
+                    <span
+                      className={cn(
+                        "relative flex size-12 items-center justify-center rounded-2xl shadow-sm transition-transform duration-300 group-hover:scale-110",
+                        featured
+                          ? "bg-gradient-to-br from-orange-500 to-amber-400 text-white"
+                          : "bg-accent text-primary"
+                      )}
+                    >
                       <Icon className="size-6" />
                     </span>
-                    <h3 className="mt-4 font-heading text-base font-bold text-foreground">
+                    <h3
+                      className={cn(
+                        "relative mt-5 font-heading font-bold",
+                        featured ? "text-xl text-white" : "text-base text-foreground"
+                      )}
+                    >
                       {item.title}
                     </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                    <p
+                      className={cn(
+                        "relative mt-2 text-sm leading-relaxed",
+                        featured ? "max-w-md text-slate-300" : "text-muted-foreground"
+                      )}
+                    >
                       {item.detail}
                     </p>
                   </div>
@@ -629,17 +977,18 @@ export default function HomePage() {
       {(isLoading || testimonials.length > 0) && (
         <section
           id="testimonials"
-          className="scroll-mt-24 border-b border-border bg-muted/30 py-14 sm:py-18"
+          className="scroll-mt-24 border-b border-border bg-muted/30 bg-[radial-gradient(circle_at_1px_1px,rgba(234,88,12,0.10)_1px,transparent_0)] [background-size:22px_22px] py-16 lg:py-24"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="mx-auto max-w-2xl text-center">
-              <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-                Verified Post-Event Reviews
-              </p>
-              <h2 className="mt-1.5 font-heading text-2xl font-extrabold text-foreground sm:text-3xl">
-                What Our Customers Say
-              </h2>
-            </div>
+            <SectionHeading
+              eyebrow="Verified Post-Event Reviews"
+              title={
+                <>
+                  What Our <span className="font-serif text-primary italic">Customers</span> Say
+                </>
+              }
+              description="Real reviews from hosts whose events were delivered and paid through CaterPro."
+            />
 
             {isLoading ? (
               <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3" aria-busy="true">
@@ -670,20 +1019,35 @@ export default function HomePage() {
       )}
 
       {/* 7. Stakeholder Overview */}
-      <section className="border-b border-border bg-background py-14 sm:py-18">
+      <section className="border-b border-border bg-background py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          <SectionHeading
+            eyebrow="One Platform, Three Roles"
+            title={
+              <>
+                Built for <span className="font-serif text-primary italic">everyone</span> in
+                catering
+              </>
+            }
+            description="Customers book with confidence, managers run their business from one dashboard, and admins keep the marketplace verified."
+          />
+
+          <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-3">
             {STAKEHOLDER_CARDS.map((card, idx) => {
               const Icon = card.icon
               return (
                 <MotionFade key={card.title} delay={idx * 0.06} className="h-full">
-                  <div className="flex h-full flex-col justify-between rounded-2xl border border-border bg-card p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-md">
+                  <div className="group relative flex h-full flex-col justify-between overflow-hidden rounded-3xl border border-border bg-card p-7 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl">
+                    <span
+                      aria-hidden
+                      className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-orange-500 via-amber-400 to-orange-500"
+                    />
                     <div>
                       <div className="flex items-center justify-between gap-3">
-                        <span className="flex size-10 items-center justify-center rounded-xl bg-accent text-primary">
-                          <Icon className="size-5" />
+                        <span className="flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-amber-400 text-white shadow-sm transition-transform duration-300 group-hover:scale-110">
+                          <Icon className="size-6" />
                         </span>
-                        <span className="rounded-lg bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
+                        <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
                           {card.badge}
                         </span>
                       </div>
@@ -701,11 +1065,11 @@ export default function HomePage() {
                         href={card.href}
                         className={cn(
                           buttonVariants({ variant: "outline", size: "sm" }),
-                          "w-full justify-between"
+                          "w-full justify-between transition-colors hover:border-primary/50 hover:text-primary"
                         )}
                       >
                         <span>{card.cta}</span>
-                        <ArrowRight className="size-3.5" />
+                        <ArrowRight className="size-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
                       </Link>
                     </div>
                   </div>
@@ -717,32 +1081,72 @@ export default function HomePage() {
       </section>
 
       {/* 8. CTA — Join as a Catering Business */}
-      <section id="partner" className="scroll-mt-24 bg-brand-cream py-14 sm:py-18 dark:bg-background">
+      <section id="partner" className="scroll-mt-24 bg-brand-cream py-16 lg:py-24 dark:bg-background">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <MotionFade>
-            <div className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-border bg-brand-navy p-8 text-white sm:flex-row sm:items-center">
-              <div className="max-w-xl space-y-2">
-                <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-amber-300 uppercase">
-                  <UtensilsCrossed className="size-4" />
-                  <span>For Catering Businesses</span>
+            <div className="relative overflow-hidden rounded-[2rem] bg-brand-navy p-8 text-white shadow-2xl lg:p-12">
+              <span
+                aria-hidden
+                className="absolute -top-24 -right-24 size-72 rounded-full bg-orange-500/25 blur-3xl"
+              />
+              <span
+                aria-hidden
+                className="absolute -bottom-32 -left-16 size-72 rounded-full border-[22px] border-white/5"
+              />
+              <UtensilsCrossed
+                aria-hidden
+                className="absolute -right-6 -bottom-8 size-48 rotate-12 text-white/[0.06]"
+              />
+
+              <div className="relative flex flex-col justify-between gap-10 lg:flex-row lg:items-center">
+                <div className="max-w-xl">
+                  <p className="flex items-center gap-2.5 text-xs font-bold tracking-[0.22em] text-amber-300 uppercase">
+                    <span className="h-px w-8 bg-amber-300" aria-hidden />
+                    For Catering Businesses
+                  </p>
+                  <h2 className="mt-3 font-heading text-3xl leading-tight font-extrabold sm:text-4xl">
+                    Grow Your Catering Bookings With a Dedicated{" "}
+                    <span className="font-serif text-amber-300 italic">Partner Dashboard</span>
+                  </h2>
+                  <p className="mt-4 text-sm leading-relaxed text-slate-300 sm:text-base">
+                    Publish standardized packages, manage event schedules, and
+                    receive guaranteed post-event online payments—all in one place.
+                    Apply today and our admins will review your business.
+                  </p>
+
+                  <div className="mt-8 flex flex-wrap gap-x-8 gap-y-3">
+                    {[
+                      { value: `${packages.filter((p) => p.status === "active").length}`, label: "Live packages" },
+                      { value: `${heroStats.catererCount}`, label: "Verified caterers" },
+                      { value: `${heroStats.reviewCount}`, label: "Customer reviews" },
+                    ].map((stat) => (
+                      <div key={stat.label}>
+                        <p className="font-mono text-2xl font-extrabold text-white">{stat.value}</p>
+                        <p className="text-xs text-slate-400">{stat.label}</p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <h2 className="font-heading text-2xl font-extrabold sm:text-3xl">
-                  Grow Your Catering Bookings With a Dedicated Partner Dashboard
-                </h2>
-                <p className="text-sm leading-relaxed text-slate-300">
-                  Publish standardized packages, manage event schedules, and
-                  receive guaranteed post-event online payments—all in one place.
-                  Apply today and our admins will review your business.
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-wrap gap-3">
-                <Link
-                  href="/register?role=manager"
-                  className={buttonVariants({ variant: "default", size: "lg" })}
-                >
-                  <Star className="size-4" />
-                  Join as Catering Partner
-                </Link>
+
+                <div className="flex shrink-0 flex-col gap-3">
+                  <Link
+                    href="/register?role=manager"
+                    className={cn(
+                      buttonVariants({ variant: "default", size: "xl" }),
+                      "bg-gradient-to-r from-orange-600 to-amber-500 shadow-lg shadow-orange-600/30"
+                    )}
+                  >
+                    <Star className="size-4" />
+                    Join as Catering Partner
+                  </Link>
+                  <Link
+                    href="#how-it-works"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/25 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+                  >
+                    See how it works
+                    <ArrowRight className="size-4" />
+                  </Link>
+                </div>
               </div>
             </div>
           </MotionFade>
