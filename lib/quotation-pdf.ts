@@ -39,15 +39,35 @@ export function downloadQuotationPdf(
   }
 
   const row = (label: string, value: string) => {
-    ensureSpace(18)
     doc.setFont("helvetica", "normal")
     doc.setFontSize(10.5)
+    const lines = doc.splitTextToSize(value, contentWidth * 0.62)
+    // Reserve space for every wrapped line — long values (e.g. locations)
+    // must advance the cursor by their full rendered height, otherwise the
+    // following rows overprint them.
+    ensureSpace(lines.length * 14 + 6)
     doc.setTextColor(100, 100, 100)
     doc.text(label, margin, y)
     doc.setTextColor(20, 20, 20)
-    const lines = doc.splitTextToSize(value, contentWidth * 0.62)
     doc.text(lines, pageWidth - margin, y, { align: "right" })
-    y += 16
+    y += Math.max(16, lines.length * 14 + 2)
+  }
+
+  const paragraph = (label: string, value: string) => {
+    doc.setFont("helvetica", "normal")
+    doc.setFontSize(10.5)
+    const wrapped = value
+      .split("\n")
+      .flatMap((segment) => doc.splitTextToSize(segment, contentWidth))
+    ensureSpace(18 + wrapped.length * 14 + 4)
+    doc.setFont("helvetica", "bold")
+    doc.setTextColor(100, 100, 100)
+    doc.text(label, margin, y)
+    y += 15
+    doc.setFont("helvetica", "normal")
+    doc.setTextColor(20, 20, 20)
+    doc.text(wrapped, margin, y)
+    y += wrapped.length * 14 + 4
   }
 
   // Header
@@ -73,8 +93,9 @@ export function downloadQuotationPdf(
 
   doc.setFont("helvetica", "bold")
   doc.setFontSize(16)
-  doc.text(booking.packageTitle, margin, y)
-  y += 22
+  const titleLines = doc.splitTextToSize(booking.packageTitle, contentWidth)
+  doc.text(titleLines, margin, y)
+  y += titleLines.length * 19 + 4
 
   heading("Customer & Caterer")
   row("Customer", booking.customerName)
@@ -89,7 +110,8 @@ export function downloadQuotationPdf(
   row("Event Location", booking.eventLocation)
   row("Number of Guests", `${booking.guestCount}`)
   if (booking.specialRequirements) {
-    row("Special Requirements", booking.specialRequirements)
+    y += 4
+    paragraph("Special Requirements", booking.specialRequirements)
   }
 
   y += 8
@@ -107,11 +129,11 @@ export function downloadQuotationPdf(
         const detail = typeof item === "string" ? null : item
         const name = typeof item === "string" ? item : item.name
         const category = detail?.category ?? section.title
-        ensureSpace(15)
         const lines = doc.splitTextToSize(
           `• ${name}${detail?.description ? ` — ${detail.description}` : ""} (${category})`,
           contentWidth
         )
+        ensureSpace(lines.length * 14 + 4)
         doc.text(lines, margin, y)
         y += 14 * lines.length
       }
@@ -156,13 +178,14 @@ export function downloadQuotationPdf(
   if (booking.paidAt) row("Paid On", new Date(booking.paidAt).toLocaleString())
 
   y += 14
-  ensureSpace(36)
   doc.setFont("helvetica", "italic")
   doc.setFontSize(9.5)
   doc.setTextColor(110, 110, 110)
   const note =
     "Payment is due in full after the catering manager marks the event as Completed. This quotation reflects the fixed package price confirmed at booking time."
-  doc.text(doc.splitTextToSize(note, contentWidth), margin, y)
+  const noteLines = doc.splitTextToSize(note, contentWidth)
+  ensureSpace(noteLines.length * 13 + 6)
+  doc.text(noteLines, margin, y)
 
   doc.save(`CaterPro-Quotation-${booking.id}.pdf`)
 }
