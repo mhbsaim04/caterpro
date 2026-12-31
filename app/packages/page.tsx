@@ -7,14 +7,18 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  CreditCard,
+  Package,
   RotateCcw,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   UtensilsCrossed,
   X,
 } from "lucide-react"
 
 import { useCaterProData } from "@/components/caterpro-data-provider"
+import { MotionFade } from "@/components/motion-fade"
 import { PackageCard } from "@/components/package-card"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { apiFetch } from "@/lib/api-client"
@@ -148,39 +152,103 @@ function PackagesCatalogContent() {
     setCurrentPage(1)
   }
 
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 border-b border-border pb-8 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-            All Catering Packages
-          </p>
-          <h1 className="mt-1.5 font-heading text-3xl font-extrabold text-foreground sm:text-4xl">
-            Discover &amp; Compare Catering Services
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Every package includes transparent per-guest pricing, full menu
-            breakdowns, and verified caterer availability before you pay.
-          </p>
-          <p className="mt-3 text-sm font-semibold text-foreground">
-            Total available packages: {pagination.totalAvailable}
-          </p>
-        </div>
+  const goToPage = (page: number) => {
+    setCurrentPage(page)
+    document
+      .getElementById("packages-results")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
 
-        <Link
-          href="/register?role=manager"
-          className={buttonVariants({ variant: "outline", size: "default" })}
-        >
-          List Your Catering Business
-        </Link>
+  const guestFilterLabel: Record<string, string> = {
+    small: "Under 40 guests",
+    medium: "50–150 guests",
+    large: "150+ guests",
+  }
+
+  const renderFilterChip = (label: string, onClear: () => void) => (
+    <span
+      key={label}
+      className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 py-1 pr-2 pl-3 text-xs font-semibold text-primary"
+    >
+      {label}
+      <button
+        type="button"
+        onClick={onClear}
+        aria-label={`Remove filter ${label}`}
+        className="cursor-pointer rounded-full p-0.5 transition-colors hover:bg-primary/20"
+      >
+        <X className="size-3" />
+      </button>
+    </span>
+  )
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+      {/* Header */}
+      <div className="relative overflow-hidden rounded-[2rem] bg-brand-navy px-6 py-10 text-white shadow-xl sm:px-10">
+        <span
+          aria-hidden
+          className="absolute -top-20 -right-16 size-64 rounded-full bg-orange-500/25 blur-3xl"
+        />
+        <span
+          aria-hidden
+          className="absolute -bottom-24 -left-10 size-56 rounded-full border-[16px] border-white/5"
+        />
+        <UtensilsCrossed
+          aria-hidden
+          className="absolute -right-4 -bottom-6 size-44 rotate-12 text-white/[0.05]"
+        />
+
+        <div className="relative flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
+          <div className="max-w-2xl">
+            <p className="flex items-center gap-2.5 text-[11px] font-bold tracking-[0.24em] text-amber-300 uppercase">
+              <span className="h-px w-8 bg-amber-300" aria-hidden />
+              All Catering Packages
+            </p>
+            <h1 className="mt-3 font-heading text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-5xl">
+              Discover &amp; Compare{" "}
+              <span className="font-serif font-medium text-amber-300 italic">
+                Catering Services
+              </span>
+            </h1>
+            <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
+              Every package includes transparent per-guest pricing in BDT, full
+              menu breakdowns, and verified caterer availability — you only pay
+              after your event is delivered.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-2.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-bold backdrop-blur">
+                <Package className="size-3.5 text-amber-300" />
+                {pagination.totalAvailable} live packages
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-bold backdrop-blur">
+                <ShieldCheck className="size-3.5 text-amber-300" />
+                {categories.filter((c) => c.active).length} categories
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-bold backdrop-blur">
+                <CreditCard className="size-3.5 text-amber-300" />
+                Pay after delivery
+              </span>
+            </div>
+          </div>
+
+          <Link
+            href="/register?role=manager"
+            className={cn(
+              buttonVariants({ variant: "default", size: "lg" }),
+              "shrink-0 bg-gradient-to-r from-orange-600 to-amber-500 shadow-lg shadow-orange-600/30 transition-transform duration-300 hover:scale-[1.02]"
+            )}
+          >
+            List Your Catering Business
+          </Link>
+        </div>
       </div>
 
       {/* Search & Filter Controls */}
-      <div className="mt-8 space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
+      <div className="sticky top-24 z-30 mt-8 space-y-4 rounded-3xl border border-border bg-card/90 p-5 shadow-lg backdrop-blur-xl">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
           <div className="relative md:col-span-6">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute top-1/2 left-4 size-4.5 -translate-y-1/2 text-muted-foreground" />
             <input
               type="search"
               value={searchQuery}
@@ -190,7 +258,7 @@ function PackagesCatalogContent() {
               }}
               placeholder="Search by package name, caterer, or city..."
               aria-label="Search catering packages"
-              className="h-10 w-full rounded-xl border border-input bg-background pr-3.5 pl-10 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
+              className="h-12 w-full rounded-2xl border border-input bg-background pr-4 pl-11 text-base text-foreground shadow-inner focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
             />
           </div>
 
@@ -202,7 +270,7 @@ function PackagesCatalogContent() {
                 resetPage()
               }}
               aria-label="Filter by guest count"
-              className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
+              className="h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm font-medium text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
             >
               <option value="all">Any Guest Count</option>
               <option value="small">Intimate (Under 40 Guests)</option>
@@ -219,7 +287,7 @@ function PackagesCatalogContent() {
                 resetPage()
               }}
               aria-label="Sort catering packages"
-              className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
+              className="h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm font-medium text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
             >
               <option value="featured">Sort: Featured</option>
               <option value="price-asc">Price: Low to High</option>
@@ -244,10 +312,10 @@ function PackagesCatalogContent() {
                   resetPage()
                 }}
                 className={cn(
-                  "cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors",
+                  "cursor-pointer rounded-full px-3.5 py-2 text-xs font-bold transition-all duration-300 hover:-translate-y-px",
                   selectedCategory === category
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-secondary text-secondary-foreground hover:bg-accent hover:text-accent-foreground"
+                    ? "bg-gradient-to-r from-orange-600 to-amber-500 text-white shadow-md shadow-orange-600/25"
+                    : "border border-border bg-background text-secondary-foreground hover:border-primary/50 hover:text-primary"
                 )}
               >
                 {category}
@@ -274,40 +342,94 @@ function PackagesCatalogContent() {
           <span className="text-xs font-semibold text-muted-foreground">
             Price per person (৳ BDT):
           </span>
-          <input
-            type="number"
-            min={0}
-            value={minPrice}
-            onChange={(event) => {
-              setMinPrice(event.target.value)
-              resetPage()
-            }}
-            placeholder="Min"
-            aria-label="Minimum price per person"
-            className="h-9 w-28 rounded-xl border border-input bg-background px-3 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
-          />
+          <span className="relative">
+            <span aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-bold text-muted-foreground">
+              ৳
+            </span>
+            <input
+              type="number"
+              min={0}
+              value={minPrice}
+              onChange={(event) => {
+                setMinPrice(event.target.value)
+                resetPage()
+              }}
+              placeholder="Min"
+              aria-label="Minimum price per person"
+              className="h-10 w-32 rounded-xl border border-input bg-background pr-3 pl-7 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
+            />
+          </span>
           <span className="text-xs text-muted-foreground">to</span>
-          <input
-            type="number"
-            min={0}
-            value={maxPrice}
-            onChange={(event) => {
-              setMaxPrice(event.target.value)
-              resetPage()
-            }}
-            placeholder="Max"
-            aria-label="Maximum price per person"
-            className="h-9 w-28 rounded-xl border border-input bg-background px-3 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
-          />
+          <span className="relative">
+            <span aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-bold text-muted-foreground">
+              ৳
+            </span>
+            <input
+              type="number"
+              min={0}
+              value={maxPrice}
+              onChange={(event) => {
+                setMaxPrice(event.target.value)
+                resetPage()
+              }}
+              placeholder="Max"
+              aria-label="Maximum price per person"
+              className="h-10 w-32 rounded-xl border border-input bg-background pr-3 pl-7 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
+            />
+          </span>
           {priceRangeInvalid && (
             <span className="text-xs font-medium text-destructive">
               Maximum price must be greater than or equal to minimum.
             </span>
           )}
         </div>
+
+        {hasActiveFilters && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3.5">
+            <span className="text-xs font-semibold text-muted-foreground">Active filters:</span>
+            {searchQuery.trim() &&
+              renderFilterChip(`“${searchQuery.trim()}”`, () => {
+                setSearchQuery("")
+                setDebouncedSearch("")
+                resetPage()
+              })}
+            {selectedCategory !== "All" &&
+              renderFilterChip(selectedCategory, () => {
+                setSelectedCategory("All")
+                resetPage()
+              })}
+            {guestFilter !== "all" &&
+              renderFilterChip(guestFilterLabel[guestFilter] ?? guestFilter, () => {
+                setGuestFilter("all")
+                resetPage()
+              })}
+            {(minPrice.trim() !== "" || maxPrice.trim() !== "") &&
+              renderFilterChip(
+                `৳${minPrice.trim() || "0"} – ৳${maxPrice.trim() || "∞"} / guest`,
+                () => {
+                  setMinPrice("")
+                  setMaxPrice("")
+                  resetPage()
+                }
+              )}
+            {sortBy !== "featured" &&
+              renderFilterChip(
+                sortBy === "price-asc"
+                  ? "Price: Low to High"
+                  : sortBy === "price-desc"
+                    ? "Price: High to Low"
+                    : "Highest Rated",
+                () => {
+                  setSortBy("featured")
+                  resetPage()
+                }
+              )}
+          </div>
+        )}
       </div>
 
       {/* Results Grid, Error State, Loading Skeleton, or Empty State */}
+      <div id="packages-results" className="scroll-mt-44" />
       {isLoading ? (
         <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3" aria-busy="true">
           {[0, 1, 2, 3, 4, 5].map((index) => (
@@ -371,9 +493,11 @@ function PackagesCatalogContent() {
         </div>
       ) : (
         <>
-          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {packages.map((pkg) => (
-              <PackageCard key={pkg.id} pkg={pkg} />
+          <div className="mt-8 grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3">
+            {packages.map((pkg, idx) => (
+              <MotionFade key={pkg.id} delay={idx * 0.06} className="h-full">
+                <PackageCard pkg={pkg} />
+              </MotionFade>
             ))}
           </div>
 
@@ -394,7 +518,7 @@ function PackagesCatalogContent() {
                   variant="outline"
                   size="sm"
                   disabled={pagination.page <= 1}
-                  onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                  onClick={() => goToPage(Math.max(1, pagination.page - 1))}
                 >
                   <ChevronLeft className="size-4" />
                   Previous
@@ -409,7 +533,12 @@ function PackagesCatalogContent() {
                     variant={page === pagination.page ? "default" : "outline"}
                     size="sm"
                     aria-current={page === pagination.page ? "page" : undefined}
-                    onClick={() => setCurrentPage(page)}
+                    onClick={() => goToPage(page)}
+                    className={cn(
+                      "min-w-9",
+                      page === pagination.page &&
+                        "bg-gradient-to-r from-orange-600 to-amber-500 shadow-md shadow-orange-600/25"
+                    )}
                   >
                     {page}
                   </Button>
@@ -420,9 +549,7 @@ function PackagesCatalogContent() {
                   size="sm"
                   disabled={pagination.page >= pagination.totalPages}
                   onClick={() =>
-                    setCurrentPage((page) =>
-                      Math.min(pagination.totalPages, page + 1)
-                    )
+                    goToPage(Math.min(pagination.totalPages, pagination.page + 1))
                   }
                 >
                   Next
