@@ -251,10 +251,10 @@ export default function ContactPage() {
             initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.18, duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            className="order-2 rounded-3xl bg-brand-navy p-6 text-cream sm:p-8 lg:order-1 lg:col-span-5"
+            className="order-2 rounded-3xl bg-brand-navy p-6 text-brand-cream sm:p-8 lg:order-1 lg:col-span-5"
           >
             <div className="flex items-center justify-between gap-4">
-              <p className="font-serif text-sm italic text-cream/70">
+              <p className="font-serif text-sm italic text-brand-cream/70">
                 Contact details
               </p>
               <BadgeCheck className="size-5 text-amber-400" />
@@ -266,8 +266,8 @@ export default function ContactPage() {
                   <MapPin className="size-5" />
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-cream">Headquarters</p>
-                  <p className="mt-0.5 text-sm leading-relaxed text-cream/70">
+                  <p className="text-sm font-semibold text-brand-cream">Headquarters</p>
+                  <p className="mt-0.5 text-sm leading-relaxed text-brand-cream/70">
                     House 42, Road 11, Banani, Dhaka 1213, Bangladesh
                   </p>
                 </div>
@@ -278,11 +278,11 @@ export default function ContactPage() {
                   <Mail className="size-5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-cream">Email</p>
+                  <p className="text-sm font-semibold text-brand-cream">Email</p>
                   <div className="mt-1 flex flex-wrap items-center gap-2">
                     <a
                       href="mailto:hello@caterpro.com.bd"
-                      className="truncate text-sm font-medium text-cream/85 underline-offset-4 transition-colors hover:text-amber-300 hover:underline"
+                      className="truncate text-sm font-medium text-brand-cream/85 underline-offset-4 transition-colors hover:text-amber-300 hover:underline"
                     >
                       hello@caterpro.com.bd
                     </a>
@@ -290,7 +290,7 @@ export default function ContactPage() {
                       type="button"
                       onClick={copyEmail}
                       aria-live="polite"
-                      className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2 py-1 text-[11px] font-semibold text-cream/80 transition-colors hover:border-white/30 hover:text-cream"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2 py-1 text-[11px] font-semibold text-brand-cream/80 transition-colors hover:border-white/30 hover:text-brand-cream"
                     >
                       {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
                       {copied ? "Copied" : "Copy"}
@@ -304,10 +304,10 @@ export default function ContactPage() {
                   <Phone className="size-5" />
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-cream">Phone</p>
+                  <p className="text-sm font-semibold text-brand-cream">Phone</p>
                   <a
                     href="tel:+8801711000123"
-                    className="mt-0.5 inline-block text-sm font-medium text-cream/85 underline-offset-4 transition-colors hover:text-amber-300 hover:underline"
+                    className="mt-0.5 inline-block text-sm font-medium text-brand-cream/85 underline-offset-4 transition-colors hover:text-amber-300 hover:underline"
                   >
                     +880 1711-000123
                   </a>
@@ -319,10 +319,10 @@ export default function ContactPage() {
                   <Clock className="size-5" />
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-cream">Support Hours</p>
-                  <p className="mt-0.5 text-sm leading-relaxed text-cream/70">
+                  <p className="text-sm font-semibold text-brand-cream">Support Hours</p>
+                  <p className="mt-0.5 text-sm leading-relaxed text-brand-cream/70">
                     Sat – Thu, 9:00 AM – 8:00 PM BST
-                    <span className="ml-1.5 font-mono text-xs text-cream/50">
+                    <span className="ml-1.5 font-mono text-xs text-brand-cream/50">
                       ({contact.time} BST)
                     </span>
                   </p>
@@ -332,7 +332,7 @@ export default function ContactPage() {
 
             <div className="mt-7 flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/5 p-3.5">
               <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-amber-300" />
-              <p className="text-xs leading-relaxed text-cream/70">
+              <p className="text-xs leading-relaxed text-brand-cream/70">
                 Every message goes to a human hospitality specialist. We aim to
                 reply within one business day, and sooner for urgent event dates.
               </p>

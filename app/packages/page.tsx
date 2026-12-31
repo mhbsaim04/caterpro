@@ -17,6 +17,8 @@ import {
   X,
 } from "lucide-react"
 
+import { AnimatePresence, motion, useReducedMotion } from "motion/react"
+
 import { useCaterProData } from "@/components/caterpro-data-provider"
 import { MotionFade } from "@/components/motion-fade"
 import { PackageCard } from "@/components/package-card"
@@ -133,6 +135,23 @@ function PackagesCatalogContent() {
 
   const resetPage = () => setCurrentPage(1)
 
+  // Compact sticky mini-bar: shown only after the full filter card scrolls away,
+  // so package cards are never covered by a tall pinned panel.
+  const filterCardRef = React.useRef<HTMLDivElement>(null)
+  const [showMiniBar, setShowMiniBar] = React.useState(false)
+  const prefersReducedMotion = useReducedMotion()
+
+  React.useEffect(() => {
+    const onScroll = () => {
+      const card = filterCardRef.current
+      if (!card) return
+      setShowMiniBar(card.getBoundingClientRect().bottom < 96)
+    }
+    onScroll()
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => window.removeEventListener("scroll", onScroll)
+  }, [])
+
   const hasActiveFilters =
     selectedCategory !== "All" ||
     searchQuery.trim() !== "" ||
@@ -245,7 +264,10 @@ function PackagesCatalogContent() {
       </div>
 
       {/* Search & Filter Controls */}
-      <div className="sticky top-24 z-30 mt-8 space-y-4 rounded-3xl border border-border bg-card/90 p-5 shadow-lg backdrop-blur-xl">
+      <div
+        ref={filterCardRef}
+        className="mt-8 scroll-mt-28 space-y-4 rounded-3xl border border-border bg-card p-5 shadow-sm"
+      >
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
           <div className="relative md:col-span-6">
             <Search className="pointer-events-none absolute top-1/2 left-4 size-4.5 -translate-y-1/2 text-muted-foreground" />
@@ -427,6 +449,80 @@ function PackagesCatalogContent() {
           </div>
         )}
       </div>
+
+      {/* Compact sticky mini-bar (appears only after the full filter card scrolls away) */}
+      <AnimatePresence>
+        {showMiniBar && (
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="fixed top-24 left-1/2 z-40 flex w-[min(80rem,calc(100%-2rem))] -translate-x-1/2 items-center gap-2 rounded-2xl border border-border bg-card/90 p-2.5 shadow-xl backdrop-blur-xl"
+          >
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value)
+                  resetPage()
+                }}
+                placeholder="Search packages…"
+                aria-label="Search catering packages"
+                className="h-10 w-full rounded-xl border border-input bg-background pr-3 pl-10 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none"
+              />
+            </div>
+            <select
+              value={guestFilter}
+              onChange={(event) => {
+                setGuestFilter(event.target.value)
+                resetPage()
+              }}
+              aria-label="Filter by guest count"
+              className="hidden h-10 w-44 rounded-xl border border-input bg-background px-3 text-sm font-medium text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none sm:block"
+            >
+              <option value="all">Any Guest Count</option>
+              <option value="small">Intimate (Under 40)</option>
+              <option value="medium">Mid-Size (50 – 150)</option>
+              <option value="large">Large Events (150+)</option>
+            </select>
+            <select
+              value={sortBy}
+              onChange={(event) => {
+                setSortBy(event.target.value)
+                resetPage()
+              }}
+              aria-label="Sort catering packages"
+              className="h-10 w-36 rounded-xl border border-input bg-background px-3 text-sm font-medium text-foreground focus:border-primary focus:ring-2 focus:ring-ring/30 focus:outline-none sm:w-44"
+            >
+              <option value="featured">Sort: Featured</option>
+              <option value="price-asc">Price: Low to High</option>
+              <option value="price-desc">Price: High to Low</option>
+              <option value="rating">Highest Rated</option>
+            </select>
+            <span className="hidden shrink-0 text-xs font-medium whitespace-nowrap text-muted-foreground lg:block">
+              {pagination.total} result{pagination.total === 1 ? "" : "s"}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                filterCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-bold whitespace-nowrap text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              <SlidersHorizontal className="size-4" />
+              <span className="hidden sm:inline">Filters</span>
+              {hasActiveFilters && (
+                <span className="flex size-5 items-center justify-center rounded-full bg-white text-[10px] font-extrabold text-primary">
+                  {[selectedCategory !== "All", guestFilter !== "all", minPrice.trim() !== "" || maxPrice.trim() !== "", searchQuery.trim() !== ""].filter(Boolean).length}
+                </span>
+              )}
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Results Grid, Error State, Loading Skeleton, or Empty State */}
       <div id="packages-results" className="scroll-mt-44" />
