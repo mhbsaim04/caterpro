@@ -102,20 +102,3 @@ caterpro-backend-server/       # Backend (Express API, deployed separately)
   mailer.js                    # Email notifications (SMTP, log-only fallback)
   admins.js                    # Bootstrap of the two configured platform admins
 ```
-
-## Local development
-
-Prerequisites: Node.js 20+, a MongoDB database (Atlas or local), and the env vars below.
-
-```bash
-# 1) Backend (terminal 1)
-cd caterpro-backend-server
-npm install
-npm run dev          # node --watch index.js → http://localhost:5000
-
-# 2) Frontend (terminal 2)
-cd caterpro
-npm install
-npm run dev          # http://localhost:3000
-```
-
