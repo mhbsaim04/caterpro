@@ -1,3 +1,14 @@
+/*
+ * Primary button style adapted from:
+ * From Uiverse.io by niat786 - https://uiverse.io/niat786/perfect-warthog-57
+ * MIT License, Copyright (c) niat786 (Niat Murad)
+ * (gradient shift + pulse512 hover animation, recolored to the CaterPro brand)
+ *
+ * Secondary button style adapted from:
+ * From Uiverse.io by adamgiebl - https://uiverse.io/adamgiebl/popular-termite-0
+ * MIT License, Copyright (c) adamgiebl (Adam Giebl)
+ * (expanding-fill hover, recolored to the CaterPro brand)
+ */
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
@@ -8,10 +19,10 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow",
+          "bg-[linear-gradient(30deg,#ea580c,#f59e0b)] bg-[position:0%_center] bg-[length:100%_auto] text-white shadow-md hover:bg-[position:right_center] hover:bg-[length:200%_auto] hover:animate-[pulse512_1.5s_infinite] motion-reduce:hover:animate-none",
         navy: "bg-brand-navy text-white shadow-sm hover:bg-brand-navy/90 dark:bg-white dark:text-brand-navy dark:hover:bg-white/90",
         outline:
-          "border-border bg-background text-foreground hover:border-primary/40 hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground dark:border-input dark:bg-input/20 dark:hover:bg-input/40",
+          "border-2 border-primary/60 bg-transparent bg-[linear-gradient(#ea580c,#ea580c)] bg-[position:0%_100%] bg-[length:0%_100%] bg-no-repeat font-bold text-primary shadow-sm transition-all duration-500 hover:bg-[length:100%_100%] hover:text-white focus-visible:bg-[length:100%_100%] focus-visible:text-white active:scale-95",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
@@ -33,6 +44,23 @@ const buttonVariants = cva(
         "icon-lg": "size-10",
       },
     },
+    compoundVariants: [
+      {
+        variant: "outline",
+        size: "default",
+        class: "tracking-[0.14em] uppercase",
+      },
+      {
+        variant: "outline",
+        size: "lg",
+        class: "tracking-[0.18em] uppercase",
+      },
+      {
+        variant: "outline",
+        size: "xl",
+        class: "tracking-[0.18em] uppercase",
+      },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

@@ -145,6 +145,19 @@
   }
 }
 
+/* Primary button pulse (from Uiverse.io by niat786, brand-orange) */
+@keyframes pulse512 {
+  0% {
+    box-shadow: 0 0 0 0 rgb(234 88 12 / 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgb(234 88 12 / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(234 88 12 / 0);
+  }
+}
+
 @keyframes marquee {
   from {
     transform: translateX(0);

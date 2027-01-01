@@ -401,8 +401,8 @@ export default function HomePage() {
                   onFocus={() => setCtaHovered(true)}
                   onBlur={() => setCtaHovered(false)}
                   className={cn(
-                    buttonVariants({ variant: "default", size: "xl" }),
-                    "w-full bg-brand-amber shadow-lg shadow-brand-amber/25 transition-transform duration-300 hover:scale-[1.02] sm:w-auto"
+                    buttonVariants({ variant: "default", size: "lg" }),
+                    "h-11 w-full bg-brand-amber px-6 text-[15px] shadow-lg shadow-brand-amber/25 transition-transform duration-300 hover:scale-[1.02] sm:w-auto"
                   )}
                 >
                   Explore catering services
@@ -426,8 +426,8 @@ export default function HomePage() {
                 <Link
                   href="/register?role=manager"
                   className={cn(
-                    buttonVariants({ variant: "outline", size: "xl" }),
-                    "w-full bg-white/70 backdrop-blur sm:w-auto dark:bg-card"
+                    buttonVariants({ variant: "outline", size: "lg" }),
+                    "h-11 w-full bg-white/70 px-6 text-[13px] tracking-[0.08em] backdrop-blur sm:w-auto dark:bg-card"
                   )}
                 >
                   Become a catering partner
@@ -525,16 +525,16 @@ export default function HomePage() {
 
             <MotionFade delay={0.1} className="relative min-w-0 lg:col-span-6">
               <div className="relative mx-auto max-w-md lg:max-w-none">
-                {/* Offset frame */}
+                {/* Offset frame — sized to the photo only, never extends below it */}
                 <div
                   aria-hidden
-                  className="pointer-events-none absolute inset-x-5 -top-6 bottom-10 rounded-t-[8rem] rounded-b-[2rem] border border-brand-amber/25 dark:border-orange-300/20"
+                  className="pointer-events-none absolute inset-x-5 -top-5 aspect-[4/5] rounded-t-[8rem] rounded-b-[2rem] border border-brand-amber/25 sm:aspect-[5/6] dark:border-orange-300/20 lg:aspect-[4/5]"
                 />
 
-                {/* Poppy panel peeking behind the arch */}
+                {/* Poppy shadow panel — same size as the photo, offset behind it only */}
                 <div
                   aria-hidden
-                  className="pointer-events-none absolute inset-0 translate-x-2.5 translate-y-2.5 rounded-t-[7rem] rounded-b-3xl bg-brand-amber/70 sm:translate-x-4 sm:translate-y-4"
+                  className="pointer-events-none absolute inset-x-0 top-0 aspect-[4/5] translate-x-2.5 translate-y-2.5 rounded-t-[7rem] rounded-b-3xl bg-brand-amber/70 sm:aspect-[5/6] sm:translate-x-4 sm:translate-y-4 lg:aspect-[4/5]"
                 />
 
                 {/* Main photo — arch with clip reveal */}
@@ -600,7 +600,7 @@ export default function HomePage() {
                   initial={prefersReducedMotion ? false : { opacity: 0, y: 18, rotate: 4 }}
                   animate={{ opacity: 1, y: 0, rotate: 3 }}
                   transition={{ delay: 0.5, duration: 0.6, ease: "easeOut" }}
-                  className="absolute right-4 -bottom-6 z-10 hidden w-36 overflow-hidden rounded-xl border-[6px] border-white bg-white shadow-xl sm:block lg:right-6 lg:-bottom-8"
+                  className="absolute right-3 -bottom-6 z-10 w-32 overflow-hidden rounded-xl border-[6px] border-white bg-white shadow-xl sm:w-36 lg:right-6 lg:-bottom-8"
                 >
                   <div className="relative aspect-[4/3] w-full">
                     <Image
@@ -621,7 +621,7 @@ export default function HomePage() {
                   initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.6, duration: 0.55, ease: "easeOut" }}
-                  className="relative z-20 -bottom-6 -left-2 w-[min(84%,22rem)] sm:-bottom-8 sm:-left-6 lg:absolute lg:bottom-8 lg:left-6"
+                  className="hidden lg:absolute lg:bottom-8 lg:left-6 lg:z-20 lg:block lg:w-[min(84%,22rem)]"
                 >
                   <motion.div
                     animate={prefersReducedMotion ? undefined : { y: [0, -6, 0] }}
