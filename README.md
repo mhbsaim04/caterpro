@@ -8,7 +8,7 @@
 | --- | --- |
 | Frontend (web app) | https://caterpro-beryl.vercel.app |
 | Backend API | https://caterpro-server-roan.vercel.app |
-| Backend health check | https://caterpro-server-roan.vercel.app/health |
+
 
 ## Purpose
 
@@ -119,71 +119,3 @@ npm install
 npm run dev          # http://localhost:3000
 ```
 
-### Environment variables
-
-**Frontend (`.env`)**
-```
-MONGODB_URI=...                     # same database as backend
-BETTER_AUTH_SECRET=...
-BETTER_AUTH_URL=http://localhost:3000
-NEXT_PUBLIC_API_URL=http://localhost:5000
-ADMIN_EMAIL1=...                    # auto-promotes these emails on sign-up
-ADMIN_EMAIL2=...
-GOOGLE_CLIENT_ID=...                # optional Google sign-in
-GOOGLE_CLIENT_SECRET=...
-```
-> `NEXT_PUBLIC_*` values are baked in at **build time** — in Vercel, set `NEXT_PUBLIC_API_URL=https://caterpro-server-roan.vercel.app` and redeploy after changing it.
-
-**Backend (`.env`)**
-```
-MONGODB_URI=...                     # required
-MONGODB_DB_NAME=caterproDB
-BETTER_AUTH_SECRET=...              # must match frontend
-BETTER_AUTH_URL=http://localhost:3000   # frontend URL (JWT issuer)
-FRONTEND_ORIGIN=http://localhost:3000
-BACKEND_URL=http://localhost:5000   # public backend URL (payment callbacks)
-PORT=5000                           # optional; invalid/missing falls back to 5000
-
-SSLCOMMERZ_STORE_ID=...
-SSLCOMMERZ_STORE_PASSWORD=...
-SSLCOMMERZ_IS_LIVE=false            # sandbox unless true
-
-GEMINI_API_KEY=...
-GEMINI_AI_MODEL=gemini-2.5-flash
-
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_PASS=...                       # Gmail App Password
-SMTP_USER=...
-MAIL_FROM=...
-
-IMGBB_API_KEY=...
-
-ADMIN_NAME1=...  ADMIN_EMAIL1=...  ADMIN_PASSWORD1=...
-ADMIN_NAME2=...  ADMIN_EMAIL2=...  ADMIN_PASSWORD2=...
-```
-
-### Admin accounts
-The two platform admins are configured via `ADMIN_*` env vars and bootstrapped automatically at backend startup (`admins.js`): accounts are created/updated and any other admin accounts are demoted. To promote an existing registered user manually instead:
-```bash
-cd caterpro-backend-server
-npm run admin:promote -- user@example.com
-```
-
-### Scripts
-Frontend: `npm run dev` · `npm run build` · `npm start` · `npm run lint` · `npm run typecheck`
-Backend: `npm run dev` (watch mode) · `npm start` · `npm run admin:promote -- <email>`
-
-## Deployment notes (Vercel)
-
-- Frontend and backend are **separate Vercel projects**; point `NEXT_PUBLIC_API_URL` (frontend) at the backend deployment, and `FRONTEND_ORIGIN` / `BETTER_AUTH_URL` (backend) at the frontend deployment — all under the **Production** environment.
-- The backend entry is `api/index.js` → `vercel.json` rewrites everything to it; `index.js` listens on a port only when `VERCEL` is unset (local/traditional hosting), and connects to MongoDB lazily on first request (serverless-safe).
-- MongoDB Atlas must allow `0.0.0.0/0` in Network Access (Vercel egress IPs are dynamic).
-- For SSLCommerz IPN callbacks to arrive, `BACKEND_URL` must be the public backend URL.
-
-## Authentication model
-
-- Self-registration = **Customer**. Role/manager-status fields are non-input server-side (`input: false`), so users can never self-assign Manager/Admin.
-- Manager access requires an admin-approved application (register with “Apply to become a Catering Manager”, or apply later; admin approves/rejects under Admin → Catering Managers).
-- The two configured admin emails are the only admins (auto-bootstrapped); `lib/auth.ts` also auto-promotes them if they (re)register.
-- Backend APIs are protected by JWT (Bearer, verified via JWKS) or session cookie, with role guards per endpoint. MongoDB needs no SQL migrations — Better Auth’s Mongo adapter creates collections/indexes automatically.
